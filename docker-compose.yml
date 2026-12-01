@@ -1,0 +1,15 @@
+services:
+  solesight:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: solesight-app
+    restart: unless-stopped
+    ports:
+      - "8008:8080"
+    environment:
+      - PORT=8080
+      - LOG_LEVEL=INFO
+    volumes:
+      - ./models:/app/models:ro
+      - ./static:/app/static:ro

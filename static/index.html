@@ -1,0 +1,488 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SoleSight — Deteksi Kerapian Rak Sandal &amp; Sepatu</title>
+  <link rel="icon" type="image/svg+xml" href="/static/logo.svg">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+  <!-- Header Bar -->
+  <header class="topbar">
+    <div class="brand">
+      <img src="/static/logo.svg" alt="Logo SoleSight" class="brand-logo">
+      <div class="brand-text">
+        <h1>SoleSight</h1>
+        <p>Deteksi Kerapian Rak Sandal &amp; Sepatu</p>
+      </div>
+    </div>
+
+    <nav class="model-switcher" aria-label="Pemilih Model Deteksi">
+      <button type="button" class="switch-btn active" data-model="ensemble">
+        Ensemble (Soft Voting)
+      </button>
+      <button type="button" class="switch-btn" data-model="yolo">
+        YOLOv8-cls
+      </button>
+      <button type="button" class="switch-btn" data-model="compare">
+        Bandingkan Keduanya
+      </button>
+    </nav>
+
+    <div class="topbar-actions">
+      <button type="button" id="btn-info-model" class="btn-outline">
+        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="10"></circle>
+          <line x1="12" y1="16" x2="12" y2="12"></line>
+          <line x1="12" y1="8" x2="12.01" y2="8"></line>
+        </svg>
+        <span>Info Model</span>
+      </button>
+
+      <div id="system-status-pill" class="status-pill status-ready">
+        <span class="dot"></span>
+        <span id="system-status-text">Model Siap</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main 2-Column Workspace -->
+  <main class="workspace">
+    <!-- Left Column: Input & Visual Canvas -->
+    <section class="card workspace-left">
+      <div class="left-toolbar">
+        <div class="input-tabs" role="tablist">
+          <button type="button" class="tab-btn active" data-input="upload" role="tab" aria-selected="true">
+            Upload Gambar
+          </button>
+          <button type="button" class="tab-btn" data-input="camera" role="tab" aria-selected="false">
+            Kamera Real-Time
+          </button>
+        </div>
+
+        <!-- Visualisasi Proses Citra (untuk mode Ensemble / Bandingkan pada Upload/Snapshot) -->
+        <div id="vis-toggle-group" class="vis-toggle">
+          <button type="button" class="vis-btn active" data-vis="original">Asli</button>
+          <button type="button" class="vis-btn" data-vis="edges">Tepi &amp; Garis (Canny/Hough)</button>
+          <button type="button" class="vis-btn" data-vis="contours">Kontur Objek</button>
+        </div>
+
+        <!-- Selector perangkat kamera (muncul pada mode kamera) -->
+        <div id="camera-device-wrap" class="camera-select-wrap hidden">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path>
+            <circle cx="12" cy="13" r="4"></circle>
+          </svg>
+          <select id="camera-select" aria-label="Pilih Perangkat Kamera">
+            <option value="">Kamera Default</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- UPLOAD VIEW -->
+      <div id="upload-panel" class="panel-body">
+        <div id="drop-zone" class="viewport-box">
+          <input type="file" id="file-input" accept="image/*,.heic,.heif" hidden>
+
+          <div class="viewport-top-bar">
+            <span id="image-meta-badge" class="badge-dark">Menunggu gambar...</span>
+            <button type="button" id="btn-choose-file" class="btn-upload-overlay">
+              <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                <polyline points="17 8 12 3 7 8"></polyline>
+                <line x1="12" y1="3" x2="12" y2="15"></line>
+              </svg>
+              <span>Unggah / Ganti</span>
+            </button>
+          </div>
+
+          <div id="preview-placeholder" class="preview-placeholder">
+            <svg class="icon-lg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
+              <circle cx="8.5" cy="8.5" r="1.5"></circle>
+              <polyline points="21 15 16 10 5 21"></polyline>
+            </svg>
+            <p>Tarik &amp; lepas foto rak sandal/sepatu di sini, atau klik untuk memilih berkas</p>
+            <span>Mendukung JPG, PNG, WEBP, dan HEIC (iPhone)</span>
+          </div>
+
+          <img id="preview-image" class="preview-media hidden" alt="Pratinjau citra rak sandal dan sepatu">
+
+          <div id="upload-loading" class="loading-overlay hidden">
+            <div class="spinner"></div>
+            <span>Menganalisis citra...</span>
+          </div>
+        </div>
+
+        <p class="drop-caption">
+          Mendukung JPG, PNG, dan HEIC (iPhone) — Tarik &amp; lepas gambar ke area di atas atau pilih sampel uji cepat.
+        </p>
+
+        <div class="samples-section">
+          <h3>Quick Test Samples (Klik untuk uji instan dari dataset)</h3>
+          <div id="samples-grid" class="samples-grid"></div>
+        </div>
+
+        <div class="history-strip">
+          <div class="history-head">
+            <h4>Riwayat Uji Sesi Ini</h4>
+            <button type="button" id="btn-clear-history" class="btn-link">Bersihkan</button>
+          </div>
+          <div id="history-list" class="history-list">
+            <span class="muted-text">Belum ada pengujian di sesi ini.</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- CAMERA REAL-TIME VIEW -->
+      <div id="camera-panel" class="panel-body hidden">
+        <div class="viewport-box camera-viewport">
+          <video id="camera-video" class="preview-media hidden" autoplay playsinline muted></video>
+          <canvas id="capture-canvas" hidden></canvas>
+
+          <div id="camera-idle-msg" class="preview-placeholder">
+            <svg class="icon-lg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path>
+              <circle cx="12" cy="13" r="4"></circle>
+            </svg>
+            <p>Kamera belum aktif. Tekan "Mulai Kamera" untuk memulai deteksi real-time.</p>
+          </div>
+
+          <div id="camera-hud-top" class="camera-hud-top hidden">
+            <div id="hud-pred-badge" class="hud-badge hud-uncertain">
+              <span class="dot"></span>
+              <span id="hud-pred-text">LIVE | MENUNGGU FRAME...</span>
+            </div>
+            <div id="hud-fps-badge" class="badge-dark mono">
+              -- ms · -- FPS
+            </div>
+          </div>
+        </div>
+
+        <div class="camera-actions">
+          <button type="button" id="btn-toggle-camera" class="btn-primary">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polygon points="5 3 19 12 5 21 5 3"></polygon>
+            </svg>
+            <span>Mulai Kamera</span>
+          </button>
+
+          <button type="button" id="btn-snapshot" class="btn-secondary" disabled>
+            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path>
+              <circle cx="12" cy="13" r="4"></circle>
+            </svg>
+            <span>Ambil Snapshot</span>
+          </button>
+
+          <button type="button" id="btn-pause-detect" class="btn-outline" disabled>
+            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="6" y="4" width="4" height="16"></rect>
+              <rect x="14" y="4" width="4" height="16"></rect>
+            </svg>
+            <span>Jeda Deteksi</span>
+          </button>
+        </div>
+
+        <div class="rt-controls-card">
+          <h4>Kontrol Deteksi Real-Time</h4>
+          <div class="rt-controls-grid">
+            <div>
+              <label class="control-label">Interval Deteksi (Throttling untuk stabilitas Ensemble):</label>
+              <div class="interval-group">
+                <button type="button" class="interval-btn" data-ms="200">Cepat (200ms)</button>
+                <button type="button" class="interval-btn active" data-ms="500">Normal (500ms)</button>
+                <button type="button" class="interval-btn" data-ms="1000">Hemat (1000ms)</button>
+              </div>
+            </div>
+
+            <div>
+              <label for="threshold-slider" class="control-label">
+                Ambang Ragu-ragu (Uncertain Threshold): <strong id="threshold-value" class="mono">60%</strong>
+              </label>
+              <input type="range" id="threshold-slider" min="40" max="85" step="5" value="60">
+              <p class="threshold-hint">Jika keyakinan &lt; ambang, status tampil kuning: "Perlu Posisi Kamera Lebih Jelas"</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Right Column: Prediction Results & Model Diagnostics -->
+    <aside class="workspace-right">
+      <!-- Single-model Prediction Card (Ensemble or YOLO) -->
+      <div id="single-result-card" class="card result-card">
+        <div class="card-top-row">
+          <span id="result-header-label" class="eyebrow">HASIL PREDIKSI · ENSEMBLE (SOFT VOTING)</span>
+          <span id="latency-chip" class="latency-chip mono">
+            <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="10"></circle>
+              <polyline points="12 6 12 12 16 14"></polyline>
+            </svg>
+            <span id="latency-value">-- ms</span>
+          </span>
+        </div>
+
+        <div id="status-banner" class="status-banner banner-neutral">
+          <div class="banner-left">
+            <span id="banner-icon" class="banner-icon"></span>
+            <div>
+              <div id="banner-label" class="banner-title">MENUNGGU INPUT</div>
+              <div id="banner-sub" class="banner-sub hidden"></div>
+            </div>
+          </div>
+          <div class="banner-right">
+            <div id="banner-confidence" class="banner-score mono">--%</div>
+            <div class="banner-score-label">Tingkat Keyakinan</div>
+          </div>
+        </div>
+
+        <div class="prob-bars">
+          <div class="prob-row">
+            <div class="prob-meta">
+              <span>Probabilitas Rapi</span>
+              <strong id="prob-rapi-text" class="mono text-rapi">0.0%</strong>
+            </div>
+            <div class="prob-track">
+              <div id="prob-rapi-fill" class="prob-fill fill-rapi" style="width: 0%"></div>
+            </div>
+          </div>
+
+          <div class="prob-row">
+            <div class="prob-meta">
+              <span>Probabilitas Berantakan</span>
+              <strong id="prob-berantakan-text" class="mono text-berantakan">0.0%</strong>
+            </div>
+            <div class="prob-track">
+              <div id="prob-berantakan-fill" class="prob-fill fill-berantakan" style="width: 0%"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Comparison Card (Mode Bandingkan Keduanya) -->
+      <div id="compare-result-card" class="card result-card hidden">
+        <div class="card-top-row">
+          <span class="eyebrow">PERBANDINGAN LANGSUNG · ENSEMBLE VS YOLOv8n-cls</span>
+        </div>
+
+        <div id="compare-agreement-banner" class="agreement-banner agree-neutral">
+          <span id="compare-agreement-icon" class="agree-icon"></span>
+          <span id="compare-agreement-text">Pilih gambar atau ambil snapshot untuk membandingkan kedua model.</span>
+        </div>
+
+        <div class="compare-grid">
+          <div class="compare-box">
+            <div class="compare-box-head">
+              <strong>Ensemble (Soft Voting)</strong>
+              <span id="cmp-ens-latency" class="mono muted-chip">-- ms</span>
+            </div>
+            <small>ET + RF + SVM (RBF) + GB · 35 Fitur</small>
+            <div id="cmp-ens-pill" class="cmp-pill pill-neutral">--</div>
+            <div class="cmp-meta">
+              <span>Akurasi Uji: 87.50%</span>
+              <span id="cmp-ens-feat">Sudut: -- · Overlap: --</span>
+            </div>
+          </div>
+
+          <div class="compare-box compare-box-highlight">
+            <div class="compare-box-head">
+              <strong>YOLOv8n-cls</strong>
+              <span id="cmp-yolo-latency" class="mono muted-chip">-- ms</span>
+            </div>
+            <small>CNN Transfer Learning · 224×224 px</small>
+            <div id="cmp-yolo-pill" class="cmp-pill pill-neutral">--</div>
+            <div class="cmp-meta">
+              <span>Akurasi Uji: 97.50%</span>
+              <span>Recall Rapi: 100.00%</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Detail Model: Ensemble (Soft Voting) -->
+      <div id="ensemble-detail-card" class="card detail-card">
+        <div class="card-top-row">
+          <h3>Detail Model: Ensemble (Soft Voting)</h3>
+          <span class="acc-badge">Akurasi Uji: 87.50%</span>
+        </div>
+        <p class="card-desc">Gabungan rata-rata probabilitas 4 model ML (StandardScaler + 35 Fitur PSD):</p>
+
+        <div id="base-votes-grid" class="subgrid-2">
+          <div class="mini-card">
+            <strong>1. Extra Trees Classifier</strong>
+            <span>300 estimators · max_depth=8</span>
+            <em class="vote-label">Menunggu prediksi...</em>
+          </div>
+          <div class="mini-card">
+            <strong>2. Random Forest Classifier</strong>
+            <span>200 estimators · max_depth=8</span>
+            <em class="vote-label">Menunggu prediksi...</em>
+          </div>
+          <div class="mini-card">
+            <strong>3. SVM (RBF Kernel)</strong>
+            <span>kernel='rbf' · C=3.0 · gamma='scale'</span>
+            <em class="vote-label">Menunggu prediksi...</em>
+          </div>
+          <div class="mini-card">
+            <strong>4. Gradient Boosting</strong>
+            <span>120 estimators · lr=0.07 · depth=3</span>
+            <em class="vote-label">Menunggu prediksi...</em>
+          </div>
+        </div>
+
+        <div class="metrics-footer mono">
+          5-Fold CV: 82.50% | Presisi: 82.61% | Recall: 95.00% | F1: 0.8837 | AUC: 0.9275
+        </div>
+      </div>
+
+      <!-- Spatial Features Summary (Ensemble / Compare) -->
+      <div id="spatial-features-card" class="card detail-card">
+        <h3>Ringkasan Ekstraksi 35 Fitur Citra PSD</h3>
+        <p class="card-desc">13 Warna RGB/HSV · 5 Tekstur GLCM · Sobel/Hough/HOG · Aturan Geometri Spasial</p>
+
+        <div class="subgrid-2">
+          <div class="stat-box">
+            <span>Jumlah Objek (num_objects)</span>
+            <strong id="feat-num-objects" class="mono">--</strong>
+          </div>
+          <div class="stat-box">
+            <span>Variasi Sudut Garis (line_angle_std)</span>
+            <strong id="feat-line-angle" class="mono">--</strong>
+          </div>
+          <div class="stat-box">
+            <span>Kerataan Baseline (baseline_std)</span>
+            <strong id="feat-baseline" class="mono">--</strong>
+          </div>
+          <div class="stat-box">
+            <span>Rasio Tumpang Tindih (overlap_ratio)</span>
+            <strong id="feat-overlap" class="mono">--</strong>
+          </div>
+        </div>
+      </div>
+
+      <!-- Detail Model: YOLOv8n-cls -->
+      <div id="yolo-detail-card" class="card detail-card hidden">
+        <div class="card-top-row">
+          <h3>Detail Model: YOLOv8n-cls (Transfer Learning)</h3>
+          <span class="acc-badge acc-badge-green">Akurasi Uji: 97.50%</span>
+        </div>
+        <p class="card-desc">Jaringan Konvolusional End-to-End · Berkas: model_yolov8_sandal.pt</p>
+
+        <div class="subgrid-2">
+          <div class="stat-box">
+            <span>Arsitektur &amp; Resolusi Input</span>
+            <strong>YOLOv8n-cls · 224 × 224 px</strong>
+          </div>
+          <div class="stat-box">
+            <span>Pelatihan (Fine-Tuning)</span>
+            <strong>15 Epochs · AdamW · Batch 16</strong>
+          </div>
+          <div class="stat-box">
+            <span>Evaluasi 40 Citra Data Uji</span>
+            <strong class="text-rapi">39 / 40 Terprediksi Benar</strong>
+          </div>
+          <div class="stat-box">
+            <span>Keunggulan Real-Time</span>
+            <strong class="text-blue">Inferensi Cepat (~15–35 ms)</strong>
+          </div>
+        </div>
+
+        <div class="metrics-footer mono">
+          Presisi: 95.24% | Recall (Rapi): 100.00% | F1-Score: 0.9756
+        </div>
+      </div>
+
+      <!-- Snapshot List Card (muncul saat ada snapshot kamera) -->
+      <div id="snapshot-card" class="card detail-card hidden">
+        <div class="card-top-row">
+          <h3>Snapshot Kamera Sesi Ini</h3>
+          <span id="snapshot-count" class="muted-chip mono">0</span>
+        </div>
+        <div id="snapshot-list" class="snapshot-grid"></div>
+      </div>
+    </aside>
+  </main>
+
+  <!-- Modal Info & Benchmark Model -->
+  <div id="model-info-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <div class="modal-box">
+      <div class="modal-header">
+        <div>
+          <h2 id="modal-title">Info &amp; Benchmark Model SoleSight</h2>
+          <p id="modal-dataset-desc">Dataset: 200 citra rak sandal/sepatu (160 Latih / 40 Uji · Stratified 80:20 · Kelas: Rapi &amp; Berantakan)</p>
+        </div>
+        <button type="button" id="btn-close-modal" class="btn-icon-close" aria-label="Tutup Modal">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+
+      <div class="modal-table-wrap">
+        <table class="benchmark-table">
+          <thead>
+            <tr>
+              <th>Model</th>
+              <th>Akurasi Uji</th>
+              <th>Presisi</th>
+              <th>Recall</th>
+              <th>F1-Score</th>
+              <th>Keterangan</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Ensemble (Soft Voting)</strong></td>
+              <td class="mono">87.50%</td>
+              <td class="mono">82.61%</td>
+              <td class="mono">95.00%</td>
+              <td class="mono">0.8837</td>
+              <td>5-Fold CV: 82.50% | AUC: 0.9275</td>
+            </tr>
+            <tr class="row-best">
+              <td><strong>YOLOv8n-cls (Terbaik)</strong></td>
+              <td class="mono">97.50%</td>
+              <td class="mono">95.24%</td>
+              <td class="mono">100.00%</td>
+              <td class="mono">0.9756</td>
+              <td>39 / 40 citra uji terprediksi benar</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="modal-sections">
+        <div class="modal-section-card">
+          <h4>1. Arsitektur Ensemble (Soft Voting) — model_klasifikasi_citra.pkl</h4>
+          <ul>
+            <li>Pipeline Ekstraksi 35 Fitur: Letterbox 448×448 → 13 Warna (RGB/HSV) + 5 GLCM Haralick + Orientasi Sobel &amp; HoughLinesP + Kepadatan Tepi/Sudut + HOG + Geometri Spasial Objek.</li>
+            <li>StandardScaler + Soft Voting (rata-rata probabilitas) dari 4 Base Estimator:
+              <strong>Extra Trees</strong> (300 trees, depth=8, Test 85.00%),
+              <strong>Random Forest</strong> (200 trees, depth=8, Test 80.00%),
+              <strong>SVM RBF</strong> (C=3.0, gamma='scale', Test 82.50%), dan
+              <strong>Gradient Boosting</strong> (120 est, lr=0.07, depth=3, Test 80.00%).</li>
+            <li>Kelebihan: Transparan dan dapat dijelaskan melalui metrik geometri spasial (sudut, baseline, rasio overlap).</li>
+          </ul>
+        </div>
+
+        <div class="modal-section-card">
+          <h4>2. Arsitektur YOLOv8n-cls — model_yolov8_sandal.pt</h4>
+          <ul>
+            <li>Arsitektur: Ultralytics YOLOv8 Nano Classification (Transfer Learning dari <code>yolov8n-cls.pt</code>).</li>
+            <li>Konfigurasi Training: Resolusi input 224×224 px, 15 Epochs, Batch 16, Optimizer AdamW.</li>
+            <li>Kelebihan: Akurasi tertinggi (97.50%) dan inferensi sangat cepat, ideal untuk pemantauan kamera real-time.</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

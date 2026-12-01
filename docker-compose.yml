@@ -6,7 +6,7 @@ services:
     container_name: solesight-app
     restart: unless-stopped
     ports:
-      - "8008:8080"
+      - "8088:8080"
     environment:
       - PORT=8080
       - LOG_LEVEL=INFO

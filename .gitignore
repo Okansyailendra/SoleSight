@@ -1,0 +1,12 @@
+# Python & Virtualenv
+.venv/
+__pycache__/
+*.py[cod]
+
+# Dataset gambar mentah & file duplikat/backup besar di citra/
+citra/greyscale/
+citra/rapi/
+citra/berantakan/
+citra/*_backup*
+citra/*.pkl
+citra/*.pt

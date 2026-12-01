@@ -1,4 +1,4 @@
-"""Ekstraksi 35 fitur citra PSD dan visualisasi preprocessing untuk SoleSight."""
+"""Ekstraksi fitur citra PSD tahan pencahayaan (tanpa bias warna) dan visualisasi untuk SoleSight."""
 
 from __future__ import annotations
 
@@ -9,8 +9,7 @@ from typing import Any
 import cv2
 import numpy as np
 from PIL import Image, ImageOps
-from scipy.stats import skew
-from skimage.feature import graycomatrix, graycoprops, hog
+from skimage.feature import graycomatrix, graycoprops, hog, local_binary_pattern
 
 try:
     import pillow_heif
@@ -53,62 +52,43 @@ def letterbox_resize(
     return canvas, (dx, dy, nw, nh)
 
 
-def extract_color_features(
-    img_rgb: np.ndarray, roi_mask: np.ndarray | None = None
-) -> dict[str, float]:
-    """Mengekstrak 13 momen warna statistik dari kanal RGB dan HSV."""
-    hsv = cv2.cvtColor(img_rgb, cv2.COLOR_RGB2HSV)
-    if roi_mask is None:
-        roi_mask = np.ones((img_rgb.shape[0], img_rgb.shape[1]), dtype=bool)
-
-    r_vals = img_rgb[:, :, 0][roi_mask].flatten()
-    g_vals = img_rgb[:, :, 1][roi_mask].flatten()
-    b_vals = img_rgb[:, :, 2][roi_mask].flatten()
-    h_vals = hsv[:, :, 0][roi_mask].flatten()
-    s_vals = hsv[:, :, 1][roi_mask].flatten()
-
-    return {
-        "mean_R": float(np.mean(r_vals)),
-        "mean_G": float(np.mean(g_vals)),
-        "mean_B": float(np.mean(b_vals)),
-        "std_R": float(np.std(r_vals)),
-        "std_G": float(np.std(g_vals)),
-        "std_B": float(np.std(b_vals)),
-        "skew_R": float(skew(r_vals)),
-        "skew_G": float(skew(g_vals)),
-        "skew_B": float(skew(b_vals)),
-        "mean_H": float(np.mean(h_vals)),
-        "std_H": float(np.std(h_vals)),
-        "mean_S": float(np.mean(s_vals)),
-        "std_S": float(np.std(s_vals)),
-    }
-
-
-def extract_glcm_features(img_gray: np.ndarray) -> dict[str, float]:
-    """Mengekstrak 5 fitur tekstur Haralick dari matriks GLCM aras keabuan."""
-    gray_small = cv2.resize(img_gray, (160, 160))
+def extract_glcm_features(gray_160: np.ndarray) -> dict[str, float]:
+    """Mengekstrak 5 fitur tekstur Haralick dari GLCM terkuantisasi 32 level."""
+    g32 = (gray_160 // 8).astype(np.uint8)
     glcm = graycomatrix(
-        gray_small,
-        distances=[1],
+        g32,
+        distances=[1, 3],
         angles=[0, np.pi / 4, np.pi / 2, 3 * np.pi / 4],
-        levels=256,
+        levels=32,
         symmetric=True,
         normed=True,
     )
-
-    energy = float(np.mean(graycoprops(glcm, "energy")))
     glcm_norm = glcm / (np.sum(glcm) + 1e-12)
-    entropy_val = float(-np.sum(glcm_norm * np.log2(glcm_norm + 1e-12)))
-    contrast = float(np.mean(graycoprops(glcm, "contrast")))
-    correlation = float(np.mean(graycoprops(glcm, "correlation")))
-    homogeneity = float(np.mean(graycoprops(glcm, "homogeneity")))
-
     return {
-        "energy": energy,
-        "entropy": entropy_val,
-        "contrast": contrast,
-        "correlation": correlation,
-        "homogeneity": homogeneity,
+        "glcm_energy": float(np.mean(graycoprops(glcm, "energy"))),
+        "glcm_entropy": float(-np.sum(glcm_norm * np.log2(glcm_norm + 1e-12))),
+        "glcm_contrast": float(np.mean(graycoprops(glcm, "contrast"))),
+        "glcm_corr": float(np.mean(graycoprops(glcm, "correlation"))),
+        "glcm_homog": float(np.mean(graycoprops(glcm, "homogeneity"))),
+    }
+
+
+def _extract_orientation_stats(gray_img: np.ndarray, prefix: str) -> dict[str, float]:
+    """Menghitung distribusi orientasi gradien Sobel (entropi, dominansi, dan rasio arah kardinal)."""
+    gx = cv2.Sobel(gray_img, cv2.CV_32F, 1, 0, ksize=3)
+    gy = cv2.Sobel(gray_img, cv2.CV_32F, 0, 1, ksize=3)
+    mag, ang = cv2.cartToPolar(gx, gy, angleInDegrees=True)
+    ang = ang % 180
+    strong_angles = ang[mag > np.percentile(mag, 80)]
+    hist, _ = np.histogram(strong_angles, bins=18, range=(0, 180))
+    hn = hist / (hist.sum() + 1e-9)
+    # Bin 0,1 (~0°), 8,9,10 (~90°), dan 17 (~180°) merepresentasikan tepi sejajar sumbu kardinal
+    cardinal = float(hn[0] + hn[1] + hn[8] + hn[9] + hn[10] + hn[17])
+    return {
+        f"{prefix}_ori_entropy": float(-np.sum(hn * np.log2(hn + 1e-9))),
+        f"{prefix}_dom_angle_ratio": float(np.max(hn)),
+        f"{prefix}_cardinal_ratio": cardinal,
+        f"{prefix}_ori_std": float(np.std(hn)),
     }
 
 
@@ -125,7 +105,6 @@ def _build_edges_visual(
     vis = np.zeros_like(img_rgb)
     vis[:, :] = (10, 15, 30)
     roi_vis = vis[dy : dy + nh, dx : dx + nw]
-    # Tampilkan tepi Canny dalam warna cyan-biru terang
     roi_vis[edges_roi > 0] = (56, 189, 248)
 
     if lines is not None:
@@ -155,9 +134,7 @@ def _build_contours_visual(
     y_baselines: list[float],
 ) -> str:
     """Membuat visualisasi kontur objek terdeteksi, orientasi kotak, dan garis baseline."""
-    vis = img_rgb.copy()
-    # Gelapkan sedikit agar garis kontur menonjol
-    vis = (vis.astype(np.float32) * 0.65).astype(np.uint8)
+    vis = (img_rgb.astype(np.float32) * 0.65).astype(np.uint8)
 
     for (x, y, w, h), mrect in zip(boxes, min_rects):
         px, py = dx + x, dy + y
@@ -194,79 +171,125 @@ def _build_contours_visual(
 def extract_comprehensive_features(
     img_pil: Image.Image, include_visuals: bool = False
 ) -> tuple[dict[str, float], dict[str, str]]:
-    """Mengekstrak 35 fitur PSD dari objek PIL RGB dan opsional menghasilkan overlay visual."""
+    """Mengekstrak 36 fitur struktur/geometri PSD bebas bias warna dan opsional overlay visual."""
     img_raw = np.array(img_pil.convert("RGB"))
     img_rgb, (dx, dy, nw, nh) = letterbox_resize(img_raw, target_size=(448, 448))
-    gray = cv2.cvtColor(img_rgb, cv2.COLOR_RGB2GRAY)
+    roi_rgb = img_rgb[dy : dy + nh, dx : dx + nw]
 
-    roi_mask = np.zeros((448, 448), dtype=bool)
-    roi_mask[dy : dy + nh, dx : dx + nw] = True
-    gray_roi = gray[dy : dy + nh, dx : dx + nw]
-    gray_small = cv2.resize(gray_roi, (160, 160))
+    # Normalisasi pencahayaan pada kanal L (LAB + CLAHE) dan blur ringan untuk menekan noise lantai
+    lab = cv2.cvtColor(roi_rgb, cv2.COLOR_RGB2LAB)
+    clahe = cv2.createCLAHE(clipLimit=2.0, tileGridSize=(8, 8))
+    gray_norm = clahe.apply(lab[:, :, 0])
+    gray_blur = cv2.GaussianBlur(gray_norm, (5, 5), 0)
 
-    color_feats = extract_color_features(img_rgb, roi_mask=roi_mask)
-    glcm_feats = extract_glcm_features(gray_roi)
+    # Area tengah 70% untuk meminimalkan gangguan tembok/latar pinggir
+    ch0, ch1 = int(nh * 0.15), int(nh * 0.85)
+    cw0, cw1 = int(nw * 0.15), int(nw * 0.85)
+    gray_ctr = gray_blur[ch0:ch1, cw0:cw1]
+    if gray_ctr.size == 0:
+        gray_ctr = gray_blur
 
-    # Aturan 3: Orientasi Gradien Sobel & Garis Hough
-    gx = cv2.Sobel(gray_roi, cv2.CV_32F, 1, 0, ksize=3)
-    gy = cv2.Sobel(gray_roi, cv2.CV_32F, 0, 1, ksize=3)
-    mag, ang = cv2.cartToPolar(gx, gy, angleInDegrees=True)
-    ang = ang % 180
-    strong_mask = mag > np.percentile(mag, 80)
-    strong_angles = ang[strong_mask]
-    hist_ang, _ = np.histogram(strong_angles, bins=18, range=(0, 180))
-    hist_norm = hist_ang / (hist_ang.sum() + 1e-9)
-    ori_entropy = float(-np.sum(hist_norm * np.log2(hist_norm + 1e-9)))
-    dom_angle_ratio = float(np.max(hist_norm))
+    gray_160 = cv2.resize(gray_blur, (160, 160))
 
-    edges_roi = cv2.Canny(gray_roi, 50, 150)
-    edge_density = float(np.mean(edges_roi > 0))
-    lines = cv2.HoughLinesP(
-        edges_roi, 1, np.pi / 180, threshold=40, minLineLength=30, maxLineGap=10
+    features: dict[str, float] = {}
+    features.update(extract_glcm_features(gray_160))
+
+    # LBP tekstur mikro (seragam vs acak)
+    lbp = local_binary_pattern(gray_160, P=8, R=1, method="uniform")
+    lbp_hist, _ = np.histogram(lbp.ravel(), bins=10, range=(0, 10), density=True)
+    features["lbp_entropy"] = float(-np.sum(lbp_hist * np.log2(lbp_hist + 1e-9)))
+    features["lbp_uniform_max"] = float(np.max(lbp_hist))
+
+    # Orientasi gradien Sobel pada ROI penuh & area tengah
+    features.update(_extract_orientation_stats(gray_blur, "roi"))
+    features.update(_extract_orientation_stats(gray_ctr, "ctr"))
+
+    # Auto-Canny adaptif berbasis median intensitas
+    med = float(np.median(gray_blur))
+    edges_roi = cv2.Canny(
+        gray_blur, int(max(10.0, 0.66 * med)), int(min(255.0, 1.33 * med))
     )
-    if lines is not None and len(lines) > 2:
-        line_angles = []
+    edges_ctr = edges_roi[ch0:ch1, cw0:cw1]
+    edge_density = float(np.mean(edges_roi > 0))
+    ctr_edge_density = float(np.mean(edges_ctr > 0))
+    features["edge_density"] = edge_density
+    features["ctr_edge_density"] = ctr_edge_density
+    features["edge_ctr_ratio"] = float(ctr_edge_density / (edge_density + 1e-6))
+
+    # Keteraturan profil proyeksi tepi sepanjang sumbu baris & kolom
+    row_proj = np.mean(edges_roi > 0, axis=1)
+    col_proj = np.mean(edges_roi > 0, axis=0)
+    features["row_proj_cv"] = float(np.std(row_proj) / (np.mean(row_proj) + 1e-6))
+    features["col_proj_cv"] = float(np.std(col_proj) / (np.mean(col_proj) + 1e-6))
+
+    # Garis HoughLinesP & variansi sirkular sudut (periodik 180°)
+    lines = cv2.HoughLinesP(
+        edges_roi, 1, np.pi / 180, threshold=35, minLineLength=25, maxLineGap=10
+    )
+    line_angles: list[float] = []
+    if lines is not None:
         for entry in lines:
-            line = entry.flatten()
-            if len(line) == 4:
-                x1, y1, x2, y2 = line
+            coords = entry.flatten()
+            if len(coords) == 4:
+                x1, y1, x2, y2 = coords
                 rad = np.arctan2(float(y2 - y1), float(x2 - x1))
-                line_angles.append(np.rad2deg(rad) % 180)
-        line_angle_std = float(np.std(line_angles)) if line_angles else 90.0
-        line_count = len(line_angles)
+                line_angles.append(float(np.rad2deg(rad) % 180))
+
+    if len(line_angles) > 2:
+        rad2 = np.deg2rad(np.array(line_angles) * 2.0)
+        r_len = float(np.hypot(np.mean(np.cos(rad2)), np.mean(np.sin(rad2))))
+        features["line_circ_var"] = float(1.0 - r_len)
+        features["line_angle_std"] = float(np.std(line_angles))
+        features["line_count"] = float(len(line_angles))
     else:
-        line_angle_std = 90.0
-        line_count = 0
+        features["line_circ_var"] = 1.0
+        features["line_angle_std"] = 90.0
+        features["line_count"] = 0.0
 
-    # Aturan 4: Persilangan Kontur Harris
-    corners = cv2.cornerHarris(gray_small, 2, 3, 0.04)
-    corner_count = float(np.sum(corners > 0.01 * corners.max()))
-    corner_density = float(corner_count / (160 * 160))
-
-    # HOG (Keteraturan Struktur Spasial)
+    # HOG (keteraturan struktur spasial)
     hog_feats = hog(
-        gray_small,
+        gray_160,
         orientations=9,
         pixels_per_cell=(32, 32),
         cells_per_block=(2, 2),
         visualize=False,
         feature_vector=True,
     )
-    hog_entropy = float(
+    features["hog_entropy"] = float(
         -np.sum(np.maximum(hog_feats, 1e-9) * np.log2(np.maximum(hog_feats, 1e-9)))
     )
-    hog_std = float(np.std(hog_feats))
+    features["hog_std"] = float(np.std(hog_feats))
+    features["hog_p90"] = float(np.percentile(hog_feats, 90))
 
-    # Segmentasi Kontur dan Aturan Objek
+    # Kerapatan grid spasial 4x4
+    grid_h, grid_w = max(1, edges_roi.shape[0] // 4), max(1, edges_roi.shape[1] // 4)
+    grid_densities = [
+        float(
+            np.mean(
+                edges_roi[
+                    r_idx * grid_h : (r_idx + 1) * grid_h,
+                    c_idx * grid_w : (c_idx + 1) * grid_w,
+                ]
+                > 0
+            )
+        )
+        for r_idx in range(4)
+        for c_idx in range(4)
+    ]
+    grid_std = float(np.std(grid_densities))
+    features["grid_density_std"] = grid_std
+    features["grid_density_cv"] = float(grid_std / (np.mean(grid_densities) + 1e-6))
+
+    # Segmentasi kontur objek pada citra ternormalisasi
     thresh = cv2.adaptiveThreshold(
-        gray_roi,
+        gray_blur,
         255,
         cv2.ADAPTIVE_THRESH_GAUSSIAN_C,
         cv2.THRESH_BINARY_INV,
         25,
-        7,
+        6,
     )
-    kernel = cv2.getStructuringElement(cv2.MORPH_RECT, (5, 5))
+    kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5))
     morph = cv2.morphologyEx(thresh, cv2.MORPH_OPEN, kernel)
     morph = cv2.morphologyEx(morph, cv2.MORPH_CLOSE, kernel)
     cnts, _ = cv2.findContours(morph, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
@@ -290,15 +313,19 @@ def extract_comprehensive_features(
             rect = cv2.minAreaRect(contour)
             min_rects.append(rect)
             w_r, h_r = rect[1]
-            ang_r = rect[2]
-            if w_r < h_r:
-                ang_r += 90
+            ang_r = rect[2] + (90 if w_r < h_r else 0)
             box_angles.append(float(ang_r % 180))
 
-    num_objects = len(boxes)
-    obj_angle_std = float(np.std(box_angles)) if len(box_angles) > 1 else 90.0
-    baseline_std = float(np.std(y_baselines)) if len(y_baselines) > 1 else 100.0
-    aspect_ratio_std = float(np.std(aspect_ratios)) if len(aspect_ratios) > 1 else 0.0
+    features["num_objects"] = float(len(boxes))
+    features["obj_angle_std"] = (
+        float(np.std(box_angles)) if len(box_angles) > 1 else 90.0
+    )
+    features["baseline_std"] = (
+        float(np.std(y_baselines)) if len(y_baselines) > 1 else 100.0
+    )
+    features["aspect_ratio_std"] = (
+        float(np.std(aspect_ratios)) if len(aspect_ratios) > 1 else 0.0
+    )
 
     overlap_count = 0
     total_pairs = 0
@@ -308,70 +335,35 @@ def extract_comprehensive_features(
             for j in range(i + 1, len(boxes)):
                 total_pairs += 1
                 b1, b2 = boxes[i], boxes[j]
-                x_l = max(b1[0], b2[0])
-                y_t = max(b1[1], b2[1])
-                x_r = min(b1[0] + b1[2], b2[0] + b2[2])
-                y_b = min(b1[1] + b1[3], b2[1] + b2[3])
-                if x_r > x_l and y_b > y_t:
+                if min(b1[0] + b1[2], b2[0] + b2[2]) > max(b1[0], b2[0]) and min(
+                    b1[1] + b1[3], b2[1] + b2[3]
+                ) > max(b1[1], b2[1]):
                     overlap_count += 1
                 c1, c2 = centroids[i], centroids[j]
                 inter_distances.append(float(np.hypot(c1[0] - c2[0], c1[1] - c2[1])))
 
-        overlap_ratio = float(overlap_count / total_pairs) if total_pairs > 0 else 0.0
-        min_dists = []
-        for i in range(len(centroids)):
-            dists_i = [
-                float(np.hypot(centroids[i][0] - centroids[j][0], centroids[i][1] - centroids[j][1]))
+        features["overlap_ratio"] = float(overlap_count / total_pairs)
+        min_dists = [
+            min(
+                float(
+                    np.hypot(
+                        centroids[i][0] - centroids[j][0],
+                        centroids[i][1] - centroids[j][1],
+                    )
+                )
                 for j in range(len(centroids))
                 if i != j
-            ]
-            if dists_i:
-                min_dists.append(min(dists_i))
-        nearest_dist_mean = float(np.mean(min_dists)) if min_dists else 100.0
-        nearest_dist_std = float(np.std(min_dists)) if min_dists else 50.0
-        dist_all_std = float(np.std(inter_distances)) if inter_distances else 50.0
+            )
+            for i in range(len(centroids))
+        ]
+        features["nearest_dist_mean"] = float(np.mean(min_dists))
+        features["nearest_dist_std"] = float(np.std(min_dists))
+        features["dist_all_std"] = float(np.std(inter_distances))
     else:
-        overlap_ratio = 0.0
-        nearest_dist_mean = 100.0
-        nearest_dist_std = 50.0
-        dist_all_std = 50.0
-
-    # Aturan 6: Kerapatan Grid Spasial 4x4
-    grid_h, grid_w = max(1, gray_roi.shape[0] // 4), max(1, gray_roi.shape[1] // 4)
-    grid_densities = []
-    for r_idx in range(4):
-        for c_idx in range(4):
-            cell = edges_roi[
-                r_idx * grid_h : (r_idx + 1) * grid_h,
-                c_idx * grid_w : (c_idx + 1) * grid_w,
-            ]
-            grid_densities.append(np.mean(cell > 0) if cell.size > 0 else 0.0)
-    grid_density_std = float(np.std(grid_densities))
-
-    features: dict[str, float] = {}
-    features.update(color_feats)
-    features.update(glcm_feats)
-    features.update(
-        {
-            "ori_entropy": ori_entropy,
-            "dom_angle_ratio": dom_angle_ratio,
-            "line_angle_std": line_angle_std,
-            "line_count": float(line_count),
-            "edge_density": edge_density,
-            "corner_density": corner_density,
-            "hog_entropy": hog_entropy,
-            "hog_std": hog_std,
-            "num_objects": float(num_objects),
-            "obj_angle_std": obj_angle_std,
-            "baseline_std": baseline_std,
-            "aspect_ratio_std": aspect_ratio_std,
-            "overlap_ratio": overlap_ratio,
-            "nearest_dist_mean": nearest_dist_mean,
-            "nearest_dist_std": nearest_dist_std,
-            "dist_all_std": dist_all_std,
-            "grid_density_std": grid_density_std,
-        }
-    )
+        features["overlap_ratio"] = 0.0
+        features["nearest_dist_mean"] = 100.0
+        features["nearest_dist_std"] = 50.0
+        features["dist_all_std"] = 50.0
 
     visuals: dict[str, str] = {}
     if include_visuals:

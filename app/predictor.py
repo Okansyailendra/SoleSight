@@ -17,22 +17,22 @@ BASE_ESTIMATOR_META = {
     "et": {
         "name": "Extra Trees Classifier",
         "spec": "300 estimators · max_depth=8",
-        "test_accuracy": "85.00%",
+        "test_accuracy": "84.02%",
     },
     "rf": {
         "name": "Random Forest Classifier",
         "spec": "200 estimators · max_depth=8",
-        "test_accuracy": "80.00%",
+        "test_accuracy": "82.47%",
     },
     "svm": {
         "name": "SVM (RBF Kernel)",
         "spec": "kernel='rbf' · C=3.0 · gamma='scale'",
-        "test_accuracy": "82.50%",
+        "test_accuracy": "88.14%",
     },
     "gb": {
         "name": "Gradient Boosting",
         "spec": "120 estimators · lr=0.07 · depth=3",
-        "test_accuracy": "80.00%",
+        "test_accuracy": "84.02%",
     },
 }
 
@@ -61,35 +61,46 @@ class SoleSightPredictor:
         self.classes: list[str] = list(
             getattr(self.ensemble_model, "classes_", artifact.get("classes", ["berantakan", "rapi"]))
         )
-        self.training_samples: int = int(artifact.get("training_samples", 160))
-        self.test_samples: int = int(artifact.get("test_samples", 40))
+        self.training_samples: int = int(artifact.get("training_samples", 388))
+        self.test_samples: int = int(artifact.get("test_samples", 194))
+        self.metrics: dict[str, Any] = dict(artifact.get("metrics", {}))
 
         self.yolo_model = YOLO(str(self.yolo_path))
 
     def get_model_info(self) -> dict[str, Any]:
-        """Mengembalikan metadata dan metrik evaluasi kedua model dari notebook."""
+        """Mengembalikan metadata dan metrik evaluasi kedua model."""
+        m = self.metrics
+        base_accs = m.get("base_accuracies", {})
+        base_list = []
+        for key, meta in BASE_ESTIMATOR_META.items():
+            item = {"key": key, **meta}
+            if key in base_accs:
+                item["test_accuracy"] = f"{base_accs[key]:.2f}%"
+            base_list.append(item)
+
         return {
             "dataset": {
-                "total_samples": self.training_samples + self.test_samples,
+                "total_samples": self.test_samples,
                 "training_samples": self.training_samples,
                 "test_samples": self.test_samples,
-                "split": "Stratified 80:20",
+                "split": "5-Fold GroupKFold (Bebas Kebocoran Lokasi) + Flip Aug",
                 "classes": self.classes,
                 "feature_count": len(self.feature_cols),
             },
             "ensemble": {
                 "name": self.ensemble_name,
                 "file": self.ensemble_path.name,
-                "cv_accuracy": "82.50% (+/- 7.02%)",
-                "test_accuracy": "87.50%",
-                "precision": "82.61%",
-                "recall": "95.00%",
-                "f1_score": "0.8837",
-                "roc_auc": "0.9275",
-                "preprocessing": "Letterbox 448×448 → 35 Fitur (13 Warna RGB/HSV, 5 GLCM, Sobel/Hough/HOG, Geometri Spasial) + StandardScaler",
-                "base_estimators": [
-                    {"key": key, **meta} for key, meta in BASE_ESTIMATOR_META.items()
-                ],
+                "cv_accuracy": m.get("cv_accuracy", "86.61% (+/- 8.47%)"),
+                "test_accuracy": m.get("test_accuracy", "86.60%"),
+                "precision": m.get("precision", "85.15%"),
+                "recall": m.get("recall", "88.66%"),
+                "f1_score": m.get("f1_score", "0.8687"),
+                "roc_auc": m.get("roc_auc", "0.9319"),
+                "preprocessing": (
+                    f"Letterbox 448×448 → LAB-CLAHE & Blur → {len(self.feature_cols)} Fitur "
+                    "(GLCM 32-level, LBP, Sobel ROI/Tengah, Proyeksi Tepi, HoughLinesP, HOG, Geometri Spasial) + StandardScaler"
+                ),
+                "base_estimators": base_list,
             },
             "yolo": {
                 "name": "YOLOv8n-cls",

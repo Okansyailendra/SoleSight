@@ -281,10 +281,10 @@
               <strong>Ensemble (Soft Voting)</strong>
               <span id="cmp-ens-latency" class="mono muted-chip">-- ms</span>
             </div>
-            <small>ET + RF + SVM (RBF) + GB · 35 Fitur</small>
+            <small>ET + RF + SVM (RBF) + GB · 36 Fitur</small>
             <div id="cmp-ens-pill" class="cmp-pill pill-neutral">--</div>
             <div class="cmp-meta">
-              <span>Akurasi Uji: 87.50%</span>
+              <span>Akurasi GroupCV: 86.61%</span>
               <span id="cmp-ens-feat">Sudut: -- · Overlap: --</span>
             </div>
           </div>
@@ -308,9 +308,9 @@
       <div id="ensemble-detail-card" class="card detail-card">
         <div class="card-top-row">
           <h3>Detail Model: Ensemble (Soft Voting)</h3>
-          <span class="acc-badge">Akurasi Uji: 87.50%</span>
+          <span class="acc-badge">GroupKFold CV: 86.61%</span>
         </div>
-        <p class="card-desc">Gabungan rata-rata probabilitas 4 model ML (StandardScaler + 35 Fitur PSD):</p>
+        <p class="card-desc">Gabungan rata-rata probabilitas 4 model ML (StandardScaler + 36 Fitur PSD Bebas Bias Warna):</p>
 
         <div id="base-votes-grid" class="subgrid-2">
           <div class="mini-card">
@@ -336,14 +336,14 @@
         </div>
 
         <div class="metrics-footer mono">
-          5-Fold CV: 82.50% | Presisi: 82.61% | Recall: 95.00% | F1: 0.8837 | AUC: 0.9275
+          GroupKFold 5-Fold: 86.61% | Presisi: 85.15% | Recall: 88.66% | F1: 0.8687 | AUC: 0.9319
         </div>
       </div>
 
       <!-- Spatial Features Summary (Ensemble / Compare) -->
       <div id="spatial-features-card" class="card detail-card">
-        <h3>Ringkasan Ekstraksi 35 Fitur Citra PSD</h3>
-        <p class="card-desc">13 Warna RGB/HSV · 5 Tekstur GLCM · Sobel/Hough/HOG · Aturan Geometri Spasial</p>
+        <h3>Ringkasan Ekstraksi 36 Fitur Citra PSD</h3>
+        <p class="card-desc">LAB-CLAHE · GLCM 32-level · LBP · Sobel/Hough/HOG · Proyeksi &amp; Geometri Spasial</p>
 
         <div class="subgrid-2">
           <div class="stat-box">
@@ -414,7 +414,7 @@
       <div class="modal-header">
         <div>
           <h2 id="modal-title">Info &amp; Benchmark Model SoleSight</h2>
-          <p id="modal-dataset-desc">Dataset: 200 citra rak sandal/sepatu (160 Latih / 40 Uji · Stratified 80:20 · Kelas: Rapi &amp; Berantakan)</p>
+          <p id="modal-dataset-desc">Dataset: 194 citra bersih (dedup dari 200) · Evaluasi Ensemble via 5-Fold GroupKFold + Flip Aug | YOLOv8 via Stratified 80:20</p>
         </div>
         <button type="button" id="btn-close-modal" class="btn-icon-close" aria-label="Tutup Modal">
           <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -439,11 +439,11 @@
           <tbody>
             <tr>
               <td><strong>Ensemble (Soft Voting)</strong></td>
-              <td class="mono">87.50%</td>
-              <td class="mono">82.61%</td>
-              <td class="mono">95.00%</td>
-              <td class="mono">0.8837</td>
-              <td>5-Fold CV: 82.50% | AUC: 0.9275</td>
+              <td class="mono">86.60%</td>
+              <td class="mono">85.15%</td>
+              <td class="mono">88.66%</td>
+              <td class="mono">0.8687</td>
+              <td>GroupKFold CV: 86.61% | AUC: 0.9319</td>
             </tr>
             <tr class="row-best">
               <td><strong>YOLOv8n-cls (Terbaik)</strong></td>
@@ -461,12 +461,12 @@
         <div class="modal-section-card">
           <h4>1. Arsitektur Ensemble (Soft Voting) — model_klasifikasi_citra.pkl</h4>
           <ul>
-            <li>Pipeline Ekstraksi 35 Fitur: Letterbox 448×448 → 13 Warna (RGB/HSV) + 5 GLCM Haralick + Orientasi Sobel &amp; HoughLinesP + Kepadatan Tepi/Sudut + HOG + Geometri Spasial Objek.</li>
-            <li>StandardScaler + Soft Voting (rata-rata probabilitas) dari 4 Base Estimator:
-              <strong>Extra Trees</strong> (300 trees, depth=8, Test 85.00%),
-              <strong>Random Forest</strong> (200 trees, depth=8, Test 80.00%),
-              <strong>SVM RBF</strong> (C=3.0, gamma='scale', Test 82.50%), dan
-              <strong>Gradient Boosting</strong> (120 est, lr=0.07, depth=3, Test 80.00%).</li>
+            <li>Pipeline Ekstraksi 36 Fitur: Letterbox 448×448 → LAB-CLAHE &amp; Blur (tanpa bias warna RGB/HSV) + GLCM 32-level + LBP + Orientasi Sobel (ROI &amp; Tengah) + Profil Proyeksi Tepi + HoughLinesP + HOG + Geometri Spasial Objek.</li>
+            <li>StandardScaler + Soft Voting (rata-rata probabilitas) dari 4 Base Estimator (skor OOF GroupKFold):
+              <strong>Extra Trees</strong> (300 trees, depth=8, 84.02%),
+              <strong>Random Forest</strong> (200 trees, depth=8, 82.47%),
+              <strong>SVM RBF</strong> (C=3.0, gamma='scale', 88.14%), dan
+              <strong>Gradient Boosting</strong> (120 est, lr=0.07, depth=3, 84.02%).</li>
             <li>Kelebihan: Transparan dan dapat dijelaskan melalui metrik geometri spasial (sudut, baseline, rasio overlap).</li>
           </ul>
         </div>

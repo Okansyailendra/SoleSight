@@ -27,6 +27,7 @@ const state = {
   loopTimer: null,
   inFlight: false,
   lastFrameTimestamp: 0,
+  waitingFrameTicks: 0,
 };
 
 const els = {
@@ -405,8 +406,12 @@ async function runPredictionOnCurrentSource() {
 }
 
 async function loadQuickSamples() {
-  const res = await fetch("/api/samples");
-  const { samples } = await res.json();
+  try {
+    const res = await fetch("/api/samples");
+    if (!res.ok) {
+      throw new Error(`HTTP ${res.status}`);
+    }
+    const { samples } = await res.json();
 
   els.samplesGrid.innerHTML = samples
     .map((s, idx) => {
@@ -446,6 +451,10 @@ async function loadQuickSamples() {
     };
     runPredictionOnCurrentSource();
   }
+  } catch (err) {
+    console.warn("Gagal memuat sampel cepat:", err);
+    els.samplesGrid.innerHTML = `<span class="muted-text">Sampel tidak tersedia (pastikan aplikasi dibuka lewat server FastAPI, mis. http://localhost:8088).</span>`;
+  }
 }
 
 function handleUploadedFile(file) {
@@ -477,6 +486,30 @@ async function populateCameras() {
     : `<option value="">Kamera Default</option>`;
 }
 
+function showCameraDiagnostic(hudText, bannerTitle, bannerSub, isError = false) {
+  if (!state.cameraActive) return;
+
+  els.hudPredBadge.className = isError ? "hud-badge hud-berantakan" : "hud-badge hud-uncertain";
+  els.hudPredText.textContent = hudText;
+  if (isError) {
+    els.hudFpsBadge.textContent = "ERR · -- FPS";
+    els.systemStatusText.textContent = "Kamera Aktif (Gagal API)";
+  }
+
+  if (!state.cameraResponse || isError) {
+    els.statusBanner.className = isError ? "status-banner banner-berantakan" : "status-banner banner-uncertain";
+    els.bannerIcon.innerHTML = isError ? SVG_ICONS.xCircle : SVG_ICONS.alertTriangle;
+    els.bannerLabel.textContent = bannerTitle;
+    els.bannerConfidence.textContent = "--%";
+    els.bannerSub.textContent = bannerSub;
+    els.bannerSub.classList.remove("hidden");
+
+    els.compareAgreementBanner.className = isError ? "agreement-banner agree-diff" : "agreement-banner agree-neutral";
+    els.compareAgreementIcon.innerHTML = isError ? SVG_ICONS.xCircle : SVG_ICONS.alertTriangle;
+    els.compareAgreementText.textContent = bannerSub;
+  }
+}
+
 async function startCamera() {
   try {
     const deviceId = els.camSelect.value;
@@ -487,9 +520,16 @@ async function startCamera() {
     state.stream = await navigator.mediaDevices.getUserMedia(constraints);
     els.cameraVideo.srcObject = state.stream;
     els.cameraVideo.classList.remove("hidden");
+    try {
+      await els.cameraVideo.play();
+    } catch (playErr) {
+      console.warn("Video play warning:", playErr);
+    }
+
     state.cameraActive = true;
     state.detectionPaused = false;
     state.cameraResponse = null;
+    state.waitingFrameTicks = 0;
 
     await populateCameras();
 
@@ -501,6 +541,7 @@ async function startCamera() {
     resetResultPanel("MENDETEKSI...", "Menunggu frame pertama dari kamera");
     els.btnSnapshot.disabled = false;
     els.btnPauseDetect.disabled = false;
+    els.btnPauseDetect.innerHTML = `${SVG_ICONS.pause}<span>Jeda Deteksi</span>`;
 
     els.btnToggleCamera.className = "btn-danger";
     els.btnToggleCamera.innerHTML = `${SVG_ICONS.stop}<span>Hentikan Kamera</span>`;
@@ -508,7 +549,7 @@ async function startCamera() {
     els.systemStatusPill.className = "status-pill status-live";
     els.systemStatusText.textContent = "Kamera Aktif";
 
-    scheduleCameraLoop();
+    processCameraFrame();
   } catch (err) {
     alert(`Tidak dapat mengakses kamera: ${err.message}`);
   }
@@ -526,13 +567,16 @@ function stopCamera() {
   els.cameraVideo.srcObject = null;
   els.cameraVideo.classList.add("hidden");
   state.cameraActive = false;
+  state.detectionPaused = false;
   state.inFlight = false;
   state.cameraResponse = null;
+  state.waitingFrameTicks = 0;
 
   els.cameraIdleMsg.classList.remove("hidden");
   els.cameraHudTop.classList.add("hidden");
   els.btnSnapshot.disabled = true;
   els.btnPauseDetect.disabled = true;
+  els.btnPauseDetect.innerHTML = `${SVG_ICONS.pause}<span>Jeda Deteksi</span>`;
 
   els.btnToggleCamera.className = "btn-primary";
   els.btnToggleCamera.innerHTML = `${SVG_ICONS.play}<span>Mulai Kamera</span>`;
@@ -548,8 +592,12 @@ function stopCamera() {
 function captureVideoBlob(quality = 0.8) {
   return new Promise((resolve) => {
     const video = els.cameraVideo;
-    const w = video.videoWidth || 640;
-    const h = video.videoHeight || 480;
+    const w = video.videoWidth;
+    const h = video.videoHeight;
+    if (!w || !h || video.readyState < 2) {
+      resolve(null);
+      return;
+    }
     els.captureCanvas.width = w;
     els.captureCanvas.height = h;
     const ctx = els.captureCanvas.getContext("2d");
@@ -560,43 +608,87 @@ function captureVideoBlob(quality = 0.8) {
 
 async function processCameraFrame() {
   if (!state.cameraActive || state.detectionPaused || state.inFlight) return;
-  if (els.cameraVideo.readyState < 2) {
+  if (
+    els.cameraVideo.readyState < 2 ||
+    !els.cameraVideo.videoWidth ||
+    !els.cameraVideo.videoHeight
+  ) {
+    state.waitingFrameTicks += 1;
+    if (state.waitingFrameTicks >= 6) {
+      showCameraDiagnostic(
+        "LIVE | KAMERA BELUM SIAP",
+        "MENUNGGU STREAM VIDEO",
+        "Kamera aktif tetapi belum mengirim frame video. Coba pilih kamera lain atau muat ulang halaman.",
+        false
+      );
+    }
     scheduleCameraLoop();
     return;
   }
 
+  state.waitingFrameTicks = 0;
   state.inFlight = true;
   const started = performance.now();
   try {
     const blob = await captureVideoBlob(0.75);
-    if (blob) {
-      const form = new FormData();
-      form.append("file", blob, "frame.jpg");
-      form.append("mode", state.modelMode);
-      form.append("include_visuals", "false");
-      form.append("include_preview", "false");
+    if (!blob) {
+      showCameraDiagnostic(
+        "LIVE | GAGAL AMBIL FRAME",
+        "FRAME TIDAK TERBACA",
+        "Gagal mengambil gambar dari stream video kamera.",
+        true
+      );
+      return;
+    }
 
-      const res = await fetch("/api/predict", { method: "POST", body: form });
-      if (res.ok && state.cameraActive) {
-        const data = await res.json();
-        if (state.cameraActive) {
-          renderResults(data, "camera");
-        }
+    const form = new FormData();
+    form.append("file", blob, "frame.jpg");
+    form.append("mode", state.modelMode);
+    form.append("include_visuals", "false");
+    form.append("include_preview", "false");
 
-        const elapsed = performance.now() - started;
-        const fps = Math.min(30, Math.max(1, Math.round(1000 / Math.max(elapsed, state.intervalMs))));
-        const activeLatency = state.modelMode === "yolo"
-          ? data.yolo?.latency_ms
-          : state.modelMode === "ensemble"
-          ? data.ensemble?.latency_ms
-          : Math.round((data.ensemble?.latency_ms || 0) + (data.yolo?.latency_ms || 0));
-
-        els.hudFpsBadge.textContent = `${activeLatency} ms · ${fps} FPS`;
-        els.systemStatusText.textContent = `Kamera Aktif (${fps} FPS)`;
+    const res = await fetch("/api/predict", { method: "POST", body: form });
+    if (!res.ok) {
+      let detail = `HTTP ${res.status}`;
+      try {
+        const errBody = await res.json();
+        if (errBody?.detail) detail = errBody.detail;
+      } catch (_) {
+        // Response bukan JSON (mis. 404 dari Live Server static)
       }
+      const msg =
+        res.status === 404
+          ? "Endpoint /api/predict tidak ditemukan (404). Pastikan aplikasi dibuka lewat server FastAPI (mis. http://localhost:8088), bukan Live Server (:5500)."
+          : `Gagal memproses frame (${detail}).`;
+      showCameraDiagnostic("LIVE | API ERROR", "GAGAL DETEKSI", msg, true);
+      return;
+    }
+
+    if (state.cameraActive) {
+      const data = await res.json();
+      if (state.cameraActive) {
+        renderResults(data, "camera");
+      }
+
+      const elapsed = performance.now() - started;
+      const fps = Math.min(30, Math.max(1, Math.round(1000 / Math.max(elapsed, state.intervalMs))));
+      const activeLatency = state.modelMode === "yolo"
+        ? data.yolo?.latency_ms
+        : state.modelMode === "ensemble"
+        ? data.ensemble?.latency_ms
+        : Math.round((data.ensemble?.latency_ms || 0) + (data.yolo?.latency_ms || 0));
+
+      els.hudFpsBadge.textContent = `${activeLatency} ms · ${fps} FPS`;
+      els.systemStatusText.textContent = `Kamera Aktif (${fps} FPS)`;
     }
   } catch (err) {
     console.warn("Real-time frame error:", err);
+    showCameraDiagnostic(
+      "LIVE | KONEKSI GAGAL",
+      "SERVER TIDAK TERJANGKAU",
+      `Tidak dapat terhubung ke server inferensi (${err.message}). Pastikan backend FastAPI berjalan.`,
+      true
+    );
   } finally {
     state.inFlight = false;
     scheduleCameraLoop();
@@ -670,6 +762,12 @@ els.switchBtns.forEach((btn) => {
       runPredictionOnCurrentSource();
     } else if (state.inputMode === "camera" && !state.cameraActive) {
       resetResultPanel("KAMERA BELUM AKTIF", "Tekan \"Mulai Kamera\" untuk memulai deteksi real-time.");
+    } else if (state.inputMode === "camera" && state.cameraActive) {
+      if (!state.detectionPaused) {
+        processCameraFrame();
+      } else if (state.cameraResponse) {
+        renderResults(state.cameraResponse, "camera");
+      }
     }
   });
 });

@@ -17,7 +17,7 @@ Cara ini sama di **Linux** maupun **Windows** (dengan Docker Desktop aktif):
 ```bash
 docker compose up -d --build
 ```
-Kemudian buka `http://localhost:8008` di browser.
+Kemudian buka `http://localhost:8088` di browser.
 
 Untuk menghentikan container:
 ```bash

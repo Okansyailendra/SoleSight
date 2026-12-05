@@ -168,10 +168,72 @@ def _build_contours_visual(
     return encode_jpeg_data_url(vis, quality=88)
 
 
+def _compute_pair_features(
+    boxes: list[tuple[int, int, int, int]],
+    centroids: list[tuple[float, float]],
+    box_angles: list[float],
+) -> dict[str, float]:
+    """Menghitung metrik berpasangan (sepasang berdekatan & sejajar) secara greedy."""
+    n = len(boxes)
+    if n < 2:
+        return {
+            "paired_ratio": 0.0,
+            "pair_angle_diff_mean": 90.0,
+            "pair_dist_cv": 1.0,
+            "pair_size_sim_mean": 0.0,
+        }
+
+    diags = [float(np.hypot(b[2], b[3])) for b in boxes]
+    areas = [max(1.0, float(b[2] * b[3])) for b in boxes]
+    # Ambang jarak pasangan mengikuti skala ukuran objek terdeteksi
+    max_pair_dist = max(70.0, 2.5 * float(np.median(diags)))
+
+    candidates: list[tuple[float, int, int]] = []
+    for i in range(n):
+        for j in range(i + 1, n):
+            d = float(
+                np.hypot(
+                    centroids[i][0] - centroids[j][0],
+                    centroids[i][1] - centroids[j][1],
+                )
+            )
+            candidates.append((d, i, j))
+    candidates.sort()
+
+    used: set[int] = set()
+    matched_dists: list[float] = []
+    angle_diffs: list[float] = []
+    size_sims: list[float] = []
+    for d, i, j in candidates:
+        if i in used or j in used or d > max_pair_dist:
+            continue
+        used.add(i)
+        used.add(j)
+        matched_dists.append(d)
+        da = abs(box_angles[i] - box_angles[j]) % 180.0
+        angle_diffs.append(min(da, 180.0 - da))
+        size_sims.append(min(areas[i], areas[j]) / max(areas[i], areas[j]))
+
+    paired_ratio = float(len(used) / n)
+    if not matched_dists:
+        return {
+            "paired_ratio": paired_ratio,
+            "pair_angle_diff_mean": 90.0,
+            "pair_dist_cv": 1.0,
+            "pair_size_sim_mean": 0.0,
+        }
+    return {
+        "paired_ratio": paired_ratio,
+        "pair_angle_diff_mean": float(np.mean(angle_diffs)),
+        "pair_dist_cv": float(np.std(matched_dists) / (np.mean(matched_dists) + 1e-6)),
+        "pair_size_sim_mean": float(np.mean(size_sims)),
+    }
+
+
 def extract_comprehensive_features(
     img_pil: Image.Image, include_visuals: bool = False
 ) -> tuple[dict[str, float], dict[str, str]]:
-    """Mengekstrak 36 fitur struktur/geometri PSD bebas bias warna dan opsional overlay visual."""
+    """Mengekstrak 40 fitur struktur/geometri PSD bebas bias warna dan opsional overlay visual."""
     img_raw = np.array(img_pil.convert("RGB"))
     img_rgb, (dx, dy, nw, nh) = letterbox_resize(img_raw, target_size=(448, 448))
     roi_rgb = img_rgb[dy : dy + nh, dx : dx + nw]
@@ -364,6 +426,8 @@ def extract_comprehensive_features(
         features["nearest_dist_mean"] = 100.0
         features["nearest_dist_std"] = 50.0
         features["dist_all_std"] = 50.0
+
+    features.update(_compute_pair_features(boxes, centroids, box_angles))
 
     visuals: dict[str, str] = {}
     if include_visuals:

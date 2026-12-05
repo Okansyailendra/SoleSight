@@ -17,22 +17,22 @@ BASE_ESTIMATOR_META = {
     "et": {
         "name": "Extra Trees Classifier",
         "spec": "300 estimators · max_depth=8",
-        "test_accuracy": "84.02%",
+        "test_accuracy": "75.13%",
     },
     "rf": {
         "name": "Random Forest Classifier",
         "spec": "200 estimators · max_depth=8",
-        "test_accuracy": "82.47%",
+        "test_accuracy": "76.96%",
     },
     "svm": {
         "name": "SVM (RBF Kernel)",
         "spec": "kernel='rbf' · C=3.0 · gamma='scale'",
-        "test_accuracy": "88.14%",
+        "test_accuracy": "80.37%",
     },
     "gb": {
         "name": "Gradient Boosting",
         "spec": "120 estimators · lr=0.07 · depth=3",
-        "test_accuracy": "84.02%",
+        "test_accuracy": "78.53%",
     },
 }
 
@@ -61,8 +61,8 @@ class SoleSightPredictor:
         self.classes: list[str] = list(
             getattr(self.ensemble_model, "classes_", artifact.get("classes", ["berantakan", "rapi"]))
         )
-        self.training_samples: int = int(artifact.get("training_samples", 388))
-        self.test_samples: int = int(artifact.get("test_samples", 194))
+        self.training_samples: int = int(artifact.get("training_samples", 1910))
+        self.test_samples: int = int(artifact.get("test_samples", 382))
         self.metrics: dict[str, Any] = dict(artifact.get("metrics", {}))
 
         self.yolo_model = YOLO(str(self.yolo_path))
@@ -83,22 +83,22 @@ class SoleSightPredictor:
                 "total_samples": self.test_samples,
                 "training_samples": self.training_samples,
                 "test_samples": self.test_samples,
-                "split": "5-Fold GroupKFold (Bebas Kebocoran Lokasi) + Flip Aug",
+                "split": "5-Fold GroupKFold (Bebas Kebocoran Lokasi) + Augmentasi Kamera",
                 "classes": self.classes,
                 "feature_count": len(self.feature_cols),
             },
             "ensemble": {
                 "name": self.ensemble_name,
                 "file": self.ensemble_path.name,
-                "cv_accuracy": m.get("cv_accuracy", "86.61% (+/- 8.47%)"),
-                "test_accuracy": m.get("test_accuracy", "86.60%"),
-                "precision": m.get("precision", "85.15%"),
-                "recall": m.get("recall", "88.66%"),
-                "f1_score": m.get("f1_score", "0.8687"),
-                "roc_auc": m.get("roc_auc", "0.9319"),
+                "cv_accuracy": m.get("cv_accuracy", "80.62% (+/- 7.58%)"),
+                "test_accuracy": m.get("test_accuracy", "80.63%"),
+                "precision": m.get("precision", "79.35%"),
+                "recall": m.get("recall", "80.22%"),
+                "f1_score": m.get("f1_score", "0.7978"),
+                "roc_auc": m.get("roc_auc", "0.8694"),
                 "preprocessing": (
                     f"Letterbox 448×448 → LAB-CLAHE & Blur → {len(self.feature_cols)} Fitur "
-                    "(GLCM 32-level, LBP, Sobel ROI/Tengah, Proyeksi Tepi, HoughLinesP, HOG, Geometri Spasial) + StandardScaler"
+                    "(GLCM 32-level, LBP, Sobel ROI/Tengah, Proyeksi Tepi, HoughLinesP, HOG, Geometri & Pair-Matching) + StandardScaler"
                 ),
                 "base_estimators": base_list,
             },
@@ -106,12 +106,12 @@ class SoleSightPredictor:
                 "name": "YOLOv8n-cls",
                 "file": self.yolo_path.name,
                 "architecture": "YOLOv8 Nano Classification (Transfer Learning)",
-                "training": "15 Epochs · AdamW · Batch 16 · Input 224×224 px",
-                "test_accuracy": "97.50%",
-                "correct_count": "39 / 40 citra uji benar",
-                "precision": "95.24%",
+                "training": "Augmentasi Kamera Bergerak (1.510 citra latih) · AdamW · Input 224×224 px",
+                "test_accuracy": "93.75%",
+                "correct_count": "75 / 80 citra lokasi baru benar",
+                "precision": "89.80%",
                 "recall": "100.00%",
-                "f1_score": "0.9756",
+                "f1_score": "0.9462",
             },
         }
 

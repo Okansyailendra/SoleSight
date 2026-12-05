@@ -1,12 +1,14 @@
-"""Skrip pelatihan ulang model Ensemble klasik (Soft Voting) dengan fitur tahan pencahayaan."""
+"""Skrip pelatihan ulang model Ensemble klasik (Soft Voting) dengan fitur pair-matching & augmentasi kamera."""
 
 from __future__ import annotations
 
 import argparse
+import io
 import os
 import re
 from pathlib import Path
 
+import cv2
 import joblib
 import numpy as np
 import pandas as pd
@@ -32,8 +34,10 @@ from sklearn.svm import SVC
 
 from app.features import extract_comprehensive_features
 
-DEFAULT_DATA_DIR = Path("/mnt/OS/Users/OKAN/OneDrive/Dokumen/PSD/materi/citra")
 ROOT_DIR = Path(__file__).resolve().parent
+LOCAL_DATA_DIR = ROOT_DIR / "citra"
+FALLBACK_DATA_DIR = Path("/mnt/OS/Users/OKAN/OneDrive/Dokumen/PSD/materi/citra")
+DEFAULT_DATA_DIR = LOCAL_DATA_DIR if LOCAL_DATA_DIR.exists() else FALLBACK_DATA_DIR
 MODEL_OUTPUT_PATH = ROOT_DIR / "models" / "model_klasifikasi_citra.pkl"
 
 
@@ -65,9 +69,69 @@ def _collect_deduplicated_images(data_dir: Path) -> list[tuple[str, str, Path]]:
 
 
 def _extract_group_id(filename: str) -> str:
-    """Mengambil ID grup lokasi (mis. '24-003') agar split CV bebas data leakage."""
+    """Mengambil ID grup lokasi (mis. '24-003', 'drv_k1', 'kosong') agar split CV bebas data leakage."""
     match = re.match(r"^(\d+-\d+)", filename)
-    return match.group(1) if match else filename
+    if match:
+        return match.group(1)
+    drv_match = re.match(r"^(drv_k\d+)_", filename)
+    if drv_match:
+        return drv_match.group(1)
+    if filename.startswith("IMG_20261106"):
+        return "drv_k5"
+    if filename.startswith("IMG_20261107"):
+        return "drv_k2"
+    if filename.startswith("IMG_20261108"):
+        return "drv_k6"
+    if filename.startswith("kosong"):
+        return "kosong"
+    return filename
+
+
+def generate_camera_augmentations(img_pil: Image.Image, seed: int) -> list[Image.Image]:
+    """Menghasilkan variasi kamera bergerak: flip, zoom-out, tilt gelap+blur, tilt terang+JPEG."""
+    arr = np.array(img_pil)
+    h, w = arr.shape[:2]
+
+    # 1. Horizontal flip
+    aug_flip = ImageOps.mirror(img_pil)
+
+    # 2. Simulasi jarak kamera lebih jauh (zoom-out 72% dengan refleksi lantai halus)
+    scale = 0.72
+    nw, nh = max(16, int(w * scale)), max(16, int(h * scale))
+    small = cv2.resize(arr, (nw, nh), interpolation=cv2.INTER_AREA)
+    top = (h - nh) // 2
+    bottom = h - nh - top
+    left = (w - nw) // 2
+    right = w - nw - left
+    aug_zoom = Image.fromarray(
+        cv2.copyMakeBorder(small, top, bottom, left, right, cv2.BORDER_REFLECT_101)
+    )
+
+    # 3. Perspektif miring kiri + kondisi agak gelap & blur ringan
+    rng = np.random.RandomState(seed)
+    dx, dy = w * 0.06, h * 0.06
+    src = np.float32([[0, 0], [w, 0], [w, h], [0, h]])
+    dst_dark = np.float32([[dx, dy], [w - dx, 0], [w, h - dy], [0, h]])
+    m_dark = cv2.getPerspectiveTransform(src, dst_dark)
+    warped_dark = cv2.warpPerspective(arr, m_dark, (w, h), borderMode=cv2.BORDER_REFLECT_101)
+    alpha_d = rng.uniform(0.58, 0.78)
+    warped_dark = np.clip(warped_dark.astype(np.float32) * alpha_d, 0, 255).astype(np.uint8)
+    warped_dark = cv2.GaussianBlur(warped_dark, (3, 3), 0)
+    aug_dark_tilt = Image.fromarray(warped_dark)
+
+    # 4. Perspektif miring kanan + terang & kompresi JPEG webcam
+    dst_bright = np.float32([[0, 0], [w, dy], [w - dx, h], [dx, h - dy]])
+    m_bright = cv2.getPerspectiveTransform(src, dst_bright)
+    warped_bright = cv2.warpPerspective(arr, m_bright, (w, h), borderMode=cv2.BORDER_REFLECT_101)
+    alpha_b = rng.uniform(1.08, 1.25)
+    beta_b = rng.uniform(8.0, 20.0)
+    warped_bright = np.clip(warped_bright.astype(np.float32) * alpha_b + beta_b, 0, 255).astype(np.uint8)
+    buf = io.BytesIO()
+    Image.fromarray(warped_bright).save(buf, format="JPEG", quality=72)
+    buf.seek(0)
+    aug_bright_tilt = Image.open(buf).convert("RGB")
+
+    return [aug_flip, aug_zoom, aug_dark_tilt, aug_bright_tilt]
 
 
 def build_ensemble_model() -> VotingClassifier:
@@ -147,14 +211,14 @@ def build_ensemble_model() -> VotingClassifier:
     )
 
 
-def train_and_evaluate(data_dir: Path, sync_source: bool = False) -> dict[str, object]:
-    """Mengekstrak fitur, mengevaluasi 5-Fold GroupKFold, dan melatih model final."""
+def train_and_evaluate(data_dir: Path, sync_dirs: list[Path] | None = None) -> dict[str, object]:
+    """Mengekstrak fitur, mengevaluasi 5-Fold GroupKFold (+ augmentasi kamera di train), dan melatih model final."""
     items = _collect_deduplicated_images(data_dir)
     print(f"Total citra bersih (setelah dedup .heic/.jpg): {len(items)}")
 
     orig_records: list[dict[str, object]] = []
-    flip_records: list[dict[str, object]] = []
-    for label, filename, fpath in items:
+    aug_records_by_idx: list[list[dict[str, object]]] = []
+    for idx, (label, filename, fpath) in enumerate(items):
         img = ImageOps.exif_transpose(Image.open(fpath)).convert("RGB")
         grp = _extract_group_id(filename)
 
@@ -163,16 +227,13 @@ def train_and_evaluate(data_dir: Path, sync_source: bool = False) -> dict[str, o
             {"filename": filename, "label": label, "group": grp, **feats_orig}
         )
 
-        img_flipped = ImageOps.mirror(img)
-        feats_flip, _ = extract_comprehensive_features(
-            img_flipped, include_visuals=False
-        )
-        flip_records.append(
-            {"filename": filename, "label": label, "group": grp, **feats_flip}
-        )
+        aug_list: list[dict[str, object]] = []
+        for aug_img in generate_camera_augmentations(img, seed=42 + idx):
+            feats_aug, _ = extract_comprehensive_features(aug_img, include_visuals=False)
+            aug_list.append({"label": label, **feats_aug})
+        aug_records_by_idx.append(aug_list)
 
     df_orig = pd.DataFrame(orig_records)
-    df_flip = pd.DataFrame(flip_records)
     feature_cols = [
         c for c in df_orig.columns if c not in ("filename", "label", "group")
     ]
@@ -187,12 +248,15 @@ def train_and_evaluate(data_dir: Path, sync_source: bool = False) -> dict[str, o
     for tr_idx, te_idx in gkf.split(
         df_orig[feature_cols], df_orig["label"], df_orig["group"]
     ):
+        aug_rows = [row for i in tr_idx for row in aug_records_by_idx[i]]
+        df_aug_tr = pd.DataFrame(aug_rows)
+
         X_tr = pd.concat(
-            [df_orig.iloc[tr_idx][feature_cols], df_flip.iloc[tr_idx][feature_cols]],
+            [df_orig.iloc[tr_idx][feature_cols], df_aug_tr[feature_cols]],
             ignore_index=True,
         )
         y_tr = pd.concat(
-            [df_orig.iloc[tr_idx]["label"], df_orig.iloc[tr_idx]["label"]],
+            [df_orig.iloc[tr_idx]["label"], df_aug_tr["label"]],
             ignore_index=True,
         )
         X_te = df_orig.iloc[te_idx][feature_cols]
@@ -238,11 +302,10 @@ def train_and_evaluate(data_dir: Path, sync_source: bool = False) -> dict[str, o
     print(f"OOF ROC-AUC                : {auc:.4f}")
     print(f"Base Estimator OOF Acc     : {base_accs}")
 
-    # Latih model final pada seluruh dataset bersih + flip augmentation
-    X_full = pd.concat(
-        [df_orig[feature_cols], df_flip[feature_cols]], ignore_index=True
-    )
-    y_full = pd.concat([df_orig["label"], df_orig["label"]], ignore_index=True)
+    all_aug_rows = [row for lst in aug_records_by_idx for row in lst]
+    df_aug_all = pd.DataFrame(all_aug_rows)
+    X_full = pd.concat([df_orig[feature_cols], df_aug_all[feature_cols]], ignore_index=True)
+    y_full = pd.concat([df_orig["label"], df_aug_all["label"]], ignore_index=True)
 
     final_model = build_ensemble_model()
     final_model.fit(X_full, y_full)
@@ -272,21 +335,23 @@ def train_and_evaluate(data_dir: Path, sync_source: bool = False) -> dict[str, o
 
     MODEL_OUTPUT_PATH.parent.mkdir(parents=True, exist_ok=True)
     joblib.dump(artifact, MODEL_OUTPUT_PATH)
-    print(f"Model tersimpan di: {MODEL_OUTPUT_PATH}")
+    print(f"Model tersimpan di: {MODEL_OUTPUT_PATH} (train_samples={len(X_full)}, features={len(feature_cols)})")
 
-    if sync_source:
-        src_csv = data_dir / "dataset_fitur_citra.csv"
-        src_pkl = data_dir / "model_klasifikasi_citra.pkl"
-        df_orig.drop(columns=["group"]).to_csv(src_csv, index=False)
-        joblib.dump(artifact, src_pkl)
-        print(f"Sumber disinkronkan ke: {src_csv} dan {src_pkl}")
+    if sync_dirs:
+        for target_dir in sync_dirs:
+            if target_dir.exists():
+                csv_out = target_dir / "dataset_fitur_citra.csv"
+                pkl_out = target_dir / "model_klasifikasi_citra.pkl"
+                df_orig.drop(columns=["group"]).to_csv(csv_out, index=False)
+                joblib.dump(artifact, pkl_out)
+                print(f"Disinkronkan ke: {csv_out} & {pkl_out}")
 
     return metrics
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(
-        description="Latih ulang model klasik PSD (Ensemble Soft Voting)."
+        description="Latih ulang model klasik PSD dengan fitur pair-matching & augmentasi kamera."
     )
     parser.add_argument(
         "--data-dir",
@@ -297,10 +362,15 @@ def main() -> None:
     parser.add_argument(
         "--sync-source",
         action="store_true",
-        help="Ikut memperbarui dataset_fitur_citra.csv dan model_klasifikasi_citra.pkl di data-dir.",
+        help="Sinkronkan CSV & PKL ke citra/ lokal dan folder sumber OneDrive jika ada.",
     )
     args = parser.parse_args()
-    train_and_evaluate(args.data_dir, sync_source=args.sync_source)
+    sync_targets: list[Path] = []
+    if args.sync_source:
+        sync_targets.append(args.data_dir)
+        if FALLBACK_DATA_DIR.exists() and FALLBACK_DATA_DIR.resolve() != args.data_dir.resolve():
+            sync_targets.append(FALLBACK_DATA_DIR)
+    train_and_evaluate(args.data_dir, sync_dirs=sync_targets)
 
 
 if __name__ == "__main__":

@@ -10,3 +10,4 @@ citra/berantakan/
 citra/*_backup*
 citra/*.pkl
 citra/*.pt
+yolov8n-cls.pt

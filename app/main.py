@@ -9,8 +9,10 @@ from pathlib import Path
 from typing import Literal
 
 from fastapi import FastAPI, File, Form, HTTPException, Query, UploadFile
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
+
+from app.camera import LocalCameraManager, list_local_cameras
 
 from app.esp32 import (
     DEFAULT_ESP32_URL,
@@ -60,13 +62,17 @@ QUICK_SAMPLES = [
 ]
 
 predictor: SoleSightPredictor | None = None
+camera_manager = LocalCameraManager()
 
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     global predictor
     predictor = SoleSightPredictor(MODELS_DIR)
-    yield
+    try:
+        yield
+    finally:
+        camera_manager.stop()
 
 
 app = FastAPI(
@@ -264,4 +270,85 @@ async def esp32_capture_predict(
                 "error": str(exc),
             }
 
+    return result
+
+
+@app.get("/api/camera/devices")
+async def camera_devices() -> dict[str, object]:
+    return {
+        "devices": list_local_cameras(),
+        "active": camera_manager.status(),
+    }
+
+
+@app.post("/api/camera/start")
+async def camera_start(device: int = Query(..., ge=0)) -> dict[str, object]:
+    try:
+        await asyncio.to_thread(camera_manager.start, device)
+    except RuntimeError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    return {"ok": True, "device": device, "status": camera_manager.status()}
+
+
+@app.post("/api/camera/stop")
+async def camera_stop() -> dict[str, object]:
+    await asyncio.to_thread(camera_manager.stop)
+    return {"ok": True}
+
+
+@app.get("/api/camera/stream")
+async def camera_stream(device: int = Query(..., ge=0)) -> StreamingResponse:
+    try:
+        await asyncio.to_thread(camera_manager.start, device)
+    except RuntimeError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+    async def _mjpeg_generator():
+        try:
+            while True:
+                status = camera_manager.status()
+                if not status["active"] or status["device_index"] != device:
+                    break
+                try:
+                    jpg_bytes = await asyncio.to_thread(
+                        camera_manager.get_latest_jpeg, device, 80
+                    )
+                except RuntimeError:
+                    break
+                yield (
+                    b"--frame\r\n"
+                    b"Content-Type: image/jpeg\r\n\r\n" + jpg_bytes + b"\r\n"
+                )
+                await asyncio.sleep(0.045)
+        except asyncio.CancelledError:
+            pass
+
+    return StreamingResponse(
+        _mjpeg_generator(),
+        media_type="multipart/x-mixed-replace; boundary=frame",
+        headers={"Cache-Control": "no-store, no-cache, must-revalidate"},
+    )
+
+
+@app.post("/api/camera/predict")
+async def camera_predict(
+    device: int = Form(..., ge=0),
+    mode: Literal["ensemble", "yolo", "compare"] = Form("ensemble"),
+    include_visuals: bool = Form(False),
+    include_preview: bool = Form(False),
+) -> dict[str, object]:
+    try:
+        img_pil = await asyncio.to_thread(camera_manager.get_latest_pil, device)
+    except RuntimeError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+    result = await asyncio.to_thread(
+        _get_predictor().predict,
+        img_pil,
+        mode=mode,
+        include_visuals=include_visuals,
+        include_preview=include_preview,
+    )
+    result["filename"] = f"camera_video{device}.jpg"
+    result["device"] = device
     return result

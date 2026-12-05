@@ -59,6 +59,9 @@
           <button type="button" class="tab-btn active" data-input="upload" role="tab" aria-selected="true">
             Upload Gambar
           </button>
+          <button type="button" class="tab-btn" data-input="camera" role="tab" aria-selected="false">
+            Kamera Real-Time
+          </button>
           <button type="button" class="tab-btn" data-input="esp32" role="tab" aria-selected="false">
             ESP32-CAM
           </button>
@@ -69,6 +72,17 @@
           <button type="button" class="vis-btn active" data-vis="original">Asli</button>
           <button type="button" class="vis-btn" data-vis="edges">Tepi &amp; Garis (Canny/Hough)</button>
           <button type="button" class="vis-btn" data-vis="contours">Kontur Objek</button>
+        </div>
+
+        <!-- Selector perangkat kamera (muncul pada mode kamera) -->
+        <div id="camera-device-wrap" class="camera-select-wrap hidden">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path>
+            <circle cx="12" cy="13" r="4"></circle>
+          </svg>
+          <select id="camera-select" aria-label="Pilih Perangkat Kamera">
+            <option value="browser-default">Kamera Default (Browser)</option>
+          </select>
         </div>
       </div>
 
@@ -123,6 +137,70 @@
           </div>
           <div id="history-list" class="history-list">
             <span class="muted-text">Belum ada pengujian di sesi ini.</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- CAMERA REAL-TIME VIEW -->
+      <div id="camera-panel" class="panel-body hidden">
+        <div class="viewport-box camera-viewport">
+          <video id="camera-video" class="preview-media hidden" autoplay playsinline muted></video>
+          <img id="camera-backend-stream" class="preview-media hidden" alt="Live Stream Kamera USB / Kinect">
+          <canvas id="capture-canvas" hidden></canvas>
+
+          <div id="camera-idle-msg" class="preview-placeholder">
+            <svg class="icon-lg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path>
+              <circle cx="12" cy="13" r="4"></circle>
+            </svg>
+            <p>Kamera belum aktif. Pilih webcam, kamera HP/virtual, atau Kinect Xbox 360 lalu tekan "Mulai Kamera".</p>
+          </div>
+
+          <div id="camera-hud-top" class="camera-hud-top hidden">
+            <div id="hud-pred-badge" class="hud-badge hud-uncertain">
+              <span class="dot"></span>
+              <span id="hud-pred-text">LIVE | MENUNGGU FRAME...</span>
+            </div>
+            <div id="hud-fps-badge" class="badge-dark mono">
+              -- ms · -- FPS
+            </div>
+          </div>
+        </div>
+
+        <div class="camera-actions">
+          <button type="button" id="btn-toggle-camera" class="btn-primary">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polygon points="5 3 19 12 5 21 5 3"></polygon>
+            </svg>
+            <span>Mulai Kamera</span>
+          </button>
+
+          <button type="button" id="btn-snapshot" class="btn-secondary" disabled>
+            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path>
+              <circle cx="12" cy="13" r="4"></circle>
+            </svg>
+            <span>Ambil Snapshot</span>
+          </button>
+
+          <button type="button" id="btn-pause-detect" class="btn-outline" disabled>
+            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="6" y="4" width="4" height="16"></rect>
+              <rect x="14" y="4" width="4" height="16"></rect>
+            </svg>
+            <span>Jeda Deteksi</span>
+          </button>
+        </div>
+
+        <div class="rt-controls-card">
+          <h4>Kontrol Deteksi Real-Time</h4>
+          <div>
+            <label class="control-label">Interval Deteksi (Throttling untuk stabilitas Ensemble):</label>
+            <div class="interval-group">
+              <button type="button" class="interval-btn" data-ms="200">Cepat (200ms)</button>
+              <button type="button" class="interval-btn active" data-ms="500">Normal (500ms)</button>
+              <button type="button" class="interval-btn" data-ms="1000">Hemat (1000ms)</button>
+            </div>
           </div>
         </div>
       </div>
@@ -194,14 +272,16 @@
             <input type="checkbox" id="esp32-auto-led" checked>
             <span>Otomatis nyalakan LED merah ESP32 (<span class="mono">state=on</span>) saat terdeteksi <strong>BERANTAKAN</strong>, dan matikan saat Rapi/Ragu</span>
           </label>
-          <div style="margin-top: 12px;">
-            <label for="threshold-slider" class="control-label">
-              Ambang Ragu-ragu (Uncertain Threshold): <strong id="threshold-value" class="mono">60%</strong>
-            </label>
-            <input type="range" id="threshold-slider" min="40" max="85" step="5" value="60">
-            <p class="threshold-hint">Jika keyakinan &lt; ambang, status tampil kuning: "Perlu Posisi Kamera / Gambar Lebih Jelas"</p>
-          </div>
         </div>
+      </div>
+
+      <!-- Shared Threshold Card (Kamera Real-Time & ESP32-CAM) -->
+      <div id="threshold-card" class="rt-controls-card hidden" style="margin-top: 12px;">
+        <label for="threshold-slider" class="control-label">
+          Ambang Ragu-ragu (Uncertain Threshold): <strong id="threshold-value" class="mono">60%</strong>
+        </label>
+        <input type="range" id="threshold-slider" min="40" max="85" step="5" value="60">
+        <p class="threshold-hint">Jika keyakinan &lt; ambang, status tampil kuning: "Perlu Posisi Kamera / Gambar Lebih Jelas"</p>
       </div>
     </section>
 
@@ -388,6 +468,15 @@
         <div class="metrics-footer mono">
           Presisi: 89.80% | Recall (Rapi): 100.00% | F1-Score: 0.9462
         </div>
+      </div>
+
+      <!-- Snapshot List Card (muncul saat ada snapshot kamera) -->
+      <div id="snapshot-card" class="card detail-card hidden">
+        <div class="card-top-row">
+          <h3>Snapshot Kamera Sesi Ini</h3>
+          <span id="snapshot-count" class="muted-chip mono">0</span>
+        </div>
+        <div id="snapshot-list" class="snapshot-grid"></div>
       </div>
     </aside>
   </main>

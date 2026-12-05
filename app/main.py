@@ -2,14 +2,24 @@
 
 from __future__ import annotations
 
+import asyncio
+import urllib.error
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Literal
 
-from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, Query, UploadFile
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
+from app.esp32 import (
+    DEFAULT_ESP32_URL,
+    discover_esp32,
+    fetch_esp32_capture,
+    fetch_esp32_status,
+    normalize_esp32_url,
+    set_esp32_led,
+)
 from app.features import HAS_HEIF, open_image_bytes
 from app.predictor import SoleSightPredictor
 
@@ -149,4 +159,109 @@ async def predict_sample(
     )
     result["filename"] = sample["filename"]
     result["sample_id"] = sample_id
+    return result
+
+
+def _resolve_esp32_led_state(
+    result: dict[str, object],
+    mode: Literal["ensemble", "yolo", "compare"],
+    threshold: float,
+) -> Literal["on", "off"]:
+    if mode == "compare":
+        candidates = [result.get("ensemble"), result.get("yolo")]
+    else:
+        candidates = [result.get(mode)]
+
+    for item in candidates:
+        if isinstance(item, dict):
+            if item.get("prediction") == "berantakan" and float(item.get("confidence", 0.0)) >= threshold:
+                return "on"
+    return "off"
+
+
+@app.get("/api/esp32/discover")
+async def esp32_discover() -> dict[str, object]:
+    return await asyncio.to_thread(discover_esp32)
+
+
+@app.get("/api/esp32/status")
+async def esp32_status(
+    url: str = Query(DEFAULT_ESP32_URL),
+) -> dict[str, object]:
+    try:
+        return await asyncio.to_thread(fetch_esp32_status, url)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except (urllib.error.URLError, TimeoutError, OSError) as exc:
+        raise HTTPException(
+            status_code=502,
+            detail=f"Tidak dapat terhubung ke ESP32 ({url}): {exc}",
+        ) from exc
+
+
+@app.post("/api/esp32/led")
+async def esp32_led(
+    url: str = Form(DEFAULT_ESP32_URL),
+    state: Literal["on", "off"] = Form(...),
+) -> dict[str, object]:
+    try:
+        return await asyncio.to_thread(set_esp32_led, url, state)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except (urllib.error.URLError, TimeoutError, OSError) as exc:
+        raise HTTPException(
+            status_code=502,
+            detail=f"Gagal mengirim perintah LED ke ESP32 ({url}): {exc}",
+        ) from exc
+
+
+@app.post("/api/esp32/capture-predict")
+async def esp32_capture_predict(
+    url: str = Form(DEFAULT_ESP32_URL),
+    mode: Literal["ensemble", "yolo", "compare"] = Form("ensemble"),
+    include_visuals: bool = Form(True),
+    auto_led: bool = Form(True),
+    threshold: float = Form(60.0),
+) -> dict[str, object]:
+    try:
+        normalized_url = normalize_esp32_url(url)
+        raw_bytes = await asyncio.to_thread(fetch_esp32_capture, normalized_url)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except (urllib.error.URLError, TimeoutError, OSError) as exc:
+        raise HTTPException(
+            status_code=502,
+            detail=f"Gagal mengambil foto dari ESP32 ({url}/capture): {exc}",
+        ) from exc
+
+    try:
+        img_pil = open_image_bytes(raw_bytes)
+    except Exception as exc:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Gagal membaca gambar dari ESP32-CAM: {exc}",
+        ) from exc
+
+    result = _get_predictor().predict(
+        img_pil,
+        mode=mode,
+        include_visuals=include_visuals,
+        include_preview=True,
+    )
+    result["filename"] = "esp32_capture.jpg"
+    result["esp32_url"] = normalized_url
+
+    if auto_led:
+        led_state = _resolve_esp32_led_state(result, mode, threshold)
+        try:
+            result["led_status"] = await asyncio.to_thread(
+                set_esp32_led, normalized_url, led_state
+            )
+        except Exception as exc:
+            result["led_status"] = {
+                "ok": False,
+                "state": led_state,
+                "error": str(exc),
+            }
+
     return result

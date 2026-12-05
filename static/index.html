@@ -62,6 +62,9 @@
           <button type="button" class="tab-btn" data-input="camera" role="tab" aria-selected="false">
             Kamera Real-Time
           </button>
+          <button type="button" class="tab-btn" data-input="esp32" role="tab" aria-selected="false">
+            ESP32-CAM
+          </button>
         </div>
 
         <!-- Visualisasi Proses Citra (untuk mode Ensemble / Bandingkan pada Upload/Snapshot) -->
@@ -210,6 +213,83 @@
           </div>
         </div>
       </div>
+
+      <!-- ESP32-CAM VIEW -->
+      <div id="esp32-panel" class="panel-body hidden">
+        <div class="esp32-connect-card">
+          <div class="esp32-url-row">
+            <label for="esp32-url" class="control-label">Alamat URL ESP32-CAM (Wi-Fi Hotspot: <span class="mono">ShoeSense-CAM</span>)</label>
+            <div class="esp32-input-group">
+              <input type="text" id="esp32-url" class="esp32-input mono" value="http://192.168.4.1" placeholder="http://192.168.4.1">
+              <button type="button" id="btn-esp32-discover" class="btn-outline">
+                Cari Otomatis
+              </button>
+              <button type="button" id="btn-esp32-status" class="btn-outline">
+                Cek Status
+              </button>
+            </div>
+          </div>
+          <div id="esp32-status-badge" class="esp32-status-line muted-text">
+            Status: Belum dicek (pastikan Wi-Fi tersambung ke ShoeSense-CAM atau Wi-Fi kelas yang sama)
+          </div>
+        </div>
+
+        <div class="viewport-box camera-viewport">
+          <img id="esp32-preview" class="preview-media hidden" alt="Pratinjau citra ESP32-CAM">
+
+          <div id="esp32-idle-msg" class="preview-placeholder">
+            <svg class="icon-lg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path>
+              <circle cx="12" cy="13" r="4"></circle>
+            </svg>
+            <p>ESP32-CAM siap dihubungkan. Tekan "Ambil Foto &amp; Prediksi" atau "Mulai Live ESP32".</p>
+            <span>Penarikan foto dilakukan via backend Python (/capture) agar bebas CORS browser</span>
+          </div>
+
+          <div id="esp32-hud-top" class="camera-hud-top hidden">
+            <div id="esp32-hud-badge" class="hud-badge hud-uncertain">
+              <span class="dot"></span>
+              <span id="esp32-hud-text">ESP32 | MENUNGGU FOTO...</span>
+            </div>
+            <div id="esp32-hud-latency" class="badge-dark mono">
+              -- ms
+            </div>
+          </div>
+
+          <div id="esp32-loading" class="loading-overlay hidden">
+            <div class="spinner"></div>
+            <span>Mengambil foto dari ESP32-CAM...</span>
+          </div>
+        </div>
+
+        <div class="camera-actions">
+          <button type="button" id="btn-esp32-capture" class="btn-primary">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path>
+              <circle cx="12" cy="13" r="4"></circle>
+            </svg>
+            <span>Ambil Foto &amp; Prediksi</span>
+          </button>
+
+          <button type="button" id="btn-esp32-live" class="btn-secondary">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polygon points="5 3 19 12 5 21 5 3"></polygon>
+            </svg>
+            <span>Mulai Live ESP32</span>
+          </button>
+
+          <button type="button" id="btn-esp32-led" class="btn-outline">
+            <span>LED ESP32: OFF</span>
+          </button>
+        </div>
+
+        <div class="rt-controls-card">
+          <label class="esp32-check-row">
+            <input type="checkbox" id="esp32-auto-led" checked>
+            <span>Otomatis nyalakan LED merah ESP32 (<span class="mono">state=on</span>) saat terdeteksi <strong>BERANTAKAN</strong>, dan matikan saat Rapi/Ragu</span>
+          </label>
+        </div>
+      </div>
     </section>
 
     <!-- Right Column: Prediction Results & Model Diagnostics -->
@@ -281,10 +361,10 @@
               <strong>Ensemble (Soft Voting)</strong>
               <span id="cmp-ens-latency" class="mono muted-chip">-- ms</span>
             </div>
-            <small>ET + RF + SVM (RBF) + GB · 36 Fitur</small>
+            <small>ET + RF + SVM (RBF) + GB · 40 Fitur</small>
             <div id="cmp-ens-pill" class="cmp-pill pill-neutral">--</div>
             <div class="cmp-meta">
-              <span>Akurasi GroupCV: 86.61%</span>
+              <span>Akurasi GroupCV: 80.62%</span>
               <span id="cmp-ens-feat">Sudut: -- · Overlap: --</span>
             </div>
           </div>
@@ -297,7 +377,7 @@
             <small>CNN Transfer Learning · 224×224 px</small>
             <div id="cmp-yolo-pill" class="cmp-pill pill-neutral">--</div>
             <div class="cmp-meta">
-              <span>Akurasi Uji: 97.50%</span>
+              <span>GroupVal Uji: 93.75%</span>
               <span>Recall Rapi: 100.00%</span>
             </div>
           </div>
@@ -308,9 +388,9 @@
       <div id="ensemble-detail-card" class="card detail-card">
         <div class="card-top-row">
           <h3>Detail Model: Ensemble (Soft Voting)</h3>
-          <span class="acc-badge">GroupKFold CV: 86.61%</span>
+          <span class="acc-badge">GroupKFold CV: 80.62%</span>
         </div>
-        <p class="card-desc">Gabungan rata-rata probabilitas 4 model ML (StandardScaler + 36 Fitur PSD Bebas Bias Warna):</p>
+        <p class="card-desc">Gabungan rata-rata probabilitas 4 model ML (StandardScaler + 40 Fitur PSD &amp; Pair-Matching):</p>
 
         <div id="base-votes-grid" class="subgrid-2">
           <div class="mini-card">
@@ -336,14 +416,14 @@
         </div>
 
         <div class="metrics-footer mono">
-          GroupKFold 5-Fold: 86.61% | Presisi: 85.15% | Recall: 88.66% | F1: 0.8687 | AUC: 0.9319
+          GroupKFold 5-Fold: 80.62% | Presisi: 79.35% | Recall: 80.22% | F1: 0.7978 | AUC: 0.8694
         </div>
       </div>
 
       <!-- Spatial Features Summary (Ensemble / Compare) -->
       <div id="spatial-features-card" class="card detail-card">
-        <h3>Ringkasan Ekstraksi 36 Fitur Citra PSD</h3>
-        <p class="card-desc">LAB-CLAHE · GLCM 32-level · LBP · Sobel/Hough/HOG · Proyeksi &amp; Geometri Spasial</p>
+        <h3>Ringkasan Ekstraksi 40 Fitur Citra PSD</h3>
+        <p class="card-desc">LAB-CLAHE · GLCM 32-level · LBP · Sobel/Hough/HOG · Geometri &amp; Pair-Matching</p>
 
         <div class="subgrid-2">
           <div class="stat-box">
@@ -369,7 +449,7 @@
       <div id="yolo-detail-card" class="card detail-card hidden">
         <div class="card-top-row">
           <h3>Detail Model: YOLOv8n-cls (Transfer Learning)</h3>
-          <span class="acc-badge acc-badge-green">Akurasi Uji: 97.50%</span>
+          <span class="acc-badge acc-badge-green">GroupVal Uji: 93.75%</span>
         </div>
         <p class="card-desc">Jaringan Konvolusional End-to-End · Berkas: model_yolov8_sandal.pt</p>
 
@@ -379,12 +459,12 @@
             <strong>YOLOv8n-cls · 224 × 224 px</strong>
           </div>
           <div class="stat-box">
-            <span>Pelatihan (Fine-Tuning)</span>
-            <strong>15 Epochs · AdamW · Batch 16</strong>
+            <span>Pelatihan &amp; Augmentasi Kamera</span>
+            <strong>1.510 Citra Latih · AdamW · Batch 16</strong>
           </div>
           <div class="stat-box">
-            <span>Evaluasi 40 Citra Data Uji</span>
-            <strong class="text-rapi">39 / 40 Terprediksi Benar</strong>
+            <span>Evaluasi 80 Citra Lokasi Baru</span>
+            <strong class="text-rapi">75 / 80 Terprediksi Benar</strong>
           </div>
           <div class="stat-box">
             <span>Keunggulan Real-Time</span>
@@ -393,7 +473,7 @@
         </div>
 
         <div class="metrics-footer mono">
-          Presisi: 95.24% | Recall (Rapi): 100.00% | F1-Score: 0.9756
+          Presisi: 89.80% | Recall (Rapi): 100.00% | F1-Score: 0.9462
         </div>
       </div>
 
@@ -414,7 +494,7 @@
       <div class="modal-header">
         <div>
           <h2 id="modal-title">Info &amp; Benchmark Model SoleSight</h2>
-          <p id="modal-dataset-desc">Dataset: 194 citra bersih (dedup dari 200) · Evaluasi Ensemble via 5-Fold GroupKFold + Flip Aug | YOLOv8 via Stratified 80:20</p>
+          <p id="modal-dataset-desc">Dataset: 382 citra bersih (lokal + Google Drive, dedup hash &amp; EXIF) · Evaluasi bebas kebocoran lokasi (GroupKFold / GroupShuffleSplit) + Augmentasi Kamera</p>
         </div>
         <button type="button" id="btn-close-modal" class="btn-icon-close" aria-label="Tutup Modal">
           <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -439,19 +519,19 @@
           <tbody>
             <tr>
               <td><strong>Ensemble (Soft Voting)</strong></td>
-              <td class="mono">86.60%</td>
-              <td class="mono">85.15%</td>
-              <td class="mono">88.66%</td>
-              <td class="mono">0.8687</td>
-              <td>GroupKFold CV: 86.61% | AUC: 0.9319</td>
+              <td class="mono">80.63%</td>
+              <td class="mono">79.35%</td>
+              <td class="mono">80.22%</td>
+              <td class="mono">0.7978</td>
+              <td>GroupKFold CV: 80.62% | AUC: 0.8694</td>
             </tr>
             <tr class="row-best">
               <td><strong>YOLOv8n-cls (Terbaik)</strong></td>
-              <td class="mono">97.50%</td>
-              <td class="mono">95.24%</td>
+              <td class="mono">93.75%</td>
+              <td class="mono">89.80%</td>
               <td class="mono">100.00%</td>
-              <td class="mono">0.9756</td>
-              <td>39 / 40 citra uji terprediksi benar</td>
+              <td class="mono">0.9462</td>
+              <td>75 / 80 citra lokasi baru benar</td>
             </tr>
           </tbody>
         </table>
@@ -461,13 +541,13 @@
         <div class="modal-section-card">
           <h4>1. Arsitektur Ensemble (Soft Voting) — model_klasifikasi_citra.pkl</h4>
           <ul>
-            <li>Pipeline Ekstraksi 36 Fitur: Letterbox 448×448 → LAB-CLAHE &amp; Blur (tanpa bias warna RGB/HSV) + GLCM 32-level + LBP + Orientasi Sobel (ROI &amp; Tengah) + Profil Proyeksi Tepi + HoughLinesP + HOG + Geometri Spasial Objek.</li>
+            <li>Pipeline Ekstraksi 40 Fitur: Letterbox 448×448 → LAB-CLAHE &amp; Blur (tanpa bias warna RGB/HSV) + GLCM 32-level + LBP + Orientasi Sobel (ROI &amp; Tengah) + Profil Proyeksi Tepi + HoughLinesP + HOG + Geometri &amp; Pair-Matching.</li>
             <li>StandardScaler + Soft Voting (rata-rata probabilitas) dari 4 Base Estimator (skor OOF GroupKFold):
-              <strong>Extra Trees</strong> (300 trees, depth=8, 84.02%),
-              <strong>Random Forest</strong> (200 trees, depth=8, 82.47%),
-              <strong>SVM RBF</strong> (C=3.0, gamma='scale', 88.14%), dan
-              <strong>Gradient Boosting</strong> (120 est, lr=0.07, depth=3, 84.02%).</li>
-            <li>Kelebihan: Transparan dan dapat dijelaskan melalui metrik geometri spasial (sudut, baseline, rasio overlap).</li>
+              <strong>Extra Trees</strong> (300 trees, depth=8, 75.13%),
+              <strong>Random Forest</strong> (200 trees, depth=8, 76.96%),
+              <strong>SVM RBF</strong> (C=3.0, gamma='scale', 80.37%), dan
+              <strong>Gradient Boosting</strong> (120 est, lr=0.07, depth=3, 78.53%).</li>
+            <li>Dilatih dengan 1.910 sampel (382 citra bersih + augmentasi zoom-out, perspektif miring, gelap/terang, blur, flip).</li>
           </ul>
         </div>
 
@@ -475,8 +555,8 @@
           <h4>2. Arsitektur YOLOv8n-cls — model_yolov8_sandal.pt</h4>
           <ul>
             <li>Arsitektur: Ultralytics YOLOv8 Nano Classification (Transfer Learning dari <code>yolov8n-cls.pt</code>).</li>
-            <li>Konfigurasi Training: Resolusi input 224×224 px, 15 Epochs, Batch 16, Optimizer AdamW.</li>
-            <li>Kelebihan: Akurasi tertinggi (97.50%) dan inferensi sangat cepat, ideal untuk pemantauan kamera real-time.</li>
+            <li>Konfigurasi Training: Resolusi 224×224 px, 1.510 citra latih teraugmentasi (zoom-out, perspektif miring, gelap/terang, blur, rotasi/skala/HSV), Batch 16, Optimizer AdamW.</li>
+            <li>Kelebihan: Akurasi tertinggi (93.75% pada 80 citra lokasi baru, Recall 100%) dan inferensi sangat cepat untuk kamera real-time.</li>
           </ul>
         </div>
       </div>

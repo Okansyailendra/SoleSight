@@ -734,6 +734,73 @@ button:disabled {
   color: var(--uncertain-dark);
 }
 
+/* ESP32-CAM Controls */
+.esp32-connect-card {
+  margin-bottom: 14px;
+  padding: 14px 16px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+
+.esp32-url-row .control-label {
+  margin-bottom: 6px;
+}
+
+.esp32-input-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.esp32-input {
+  flex: 1 1 220px;
+  min-width: 0;
+  padding: 9px 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 13px;
+  outline: none;
+}
+
+.esp32-input:focus {
+  border-color: var(--primary);
+}
+
+.esp32-status-line {
+  margin-top: 8px;
+  font-size: 12px;
+}
+
+.esp32-status-line.status-ok {
+  color: var(--rapi-dark);
+  font-weight: 600;
+}
+
+.esp32-status-line.status-err {
+  color: #dc2626;
+  font-weight: 600;
+}
+
+.esp32-check-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
+  font-weight: 500;
+  color: #334155;
+  cursor: pointer;
+}
+
+.esp32-check-row input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--primary);
+  cursor: pointer;
+}
+
 /* Right Column Cards */
 .result-card,
 .detail-card {

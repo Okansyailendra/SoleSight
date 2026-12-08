@@ -237,7 +237,7 @@ function resetResultPanel(title = "MENUNGGU INPUT", subText = "") {
   els.cmpYoloPill.className = "cmp-pill pill-neutral";
   els.cmpYoloPill.textContent = "--";
 
-  els.baseVotesGrid.querySelectorAll(".vote-label").forEach((el) => {
+  els.baseVotesGrid.querySelectorAll("em").forEach((el) => {
     el.className = "vote-label";
     el.textContent = "Menunggu prediksi...";
   });
@@ -370,7 +370,7 @@ function renderEnsembleDetails(ens) {
           <div class="mini-card">
             <strong>${idx + 1}. ${vote.name}</strong>
             <span>${vote.spec}</span>
-            <em class="${cls}">Prediksi: ${label} (${vote.confidence.toFixed(1)}%)</em>
+            <em class="vote-label ${cls}">Prediksi: ${label} (${vote.confidence.toFixed(1)}%)</em>
           </div>
         `;
       })
@@ -1149,12 +1149,48 @@ function scheduleEsp32WatchLoop() {
   state.esp32WatchTimer = setTimeout(pollEsp32WatchFrame, ESP32_WATCH_INTERVAL_MS);
 }
 
+function syncRightPanelWatchStatus(title, subText, tone = "neutral") {
+  if (state.inputMode !== "esp32") return;
+
+  const bannerToneClass =
+    tone === "person"
+      ? "banner-person"
+      : tone === "cooldown"
+      ? "banner-uncertain"
+      : "banner-neutral";
+  const agreeToneClass =
+    tone === "person"
+      ? "agree-person"
+      : tone === "cooldown"
+      ? "agree-diff"
+      : "agree-neutral";
+
+  els.statusBanner.className = `status-banner ${bannerToneClass}`;
+  els.bannerIcon.innerHTML = tone === "cooldown" ? SVG_ICONS.clock : tone === "person" ? SVG_ICONS.alertTriangle : "";
+  els.bannerLabel.textContent = title;
+  els.bannerConfidence.textContent = "--%";
+  if (subText) {
+    els.bannerSub.textContent = subText;
+    els.bannerSub.classList.remove("hidden");
+  } else {
+    els.bannerSub.classList.add("hidden");
+  }
+
+  els.compareAgreementBanner.className = `agreement-banner ${agreeToneClass}`;
+  els.compareAgreementIcon.innerHTML = tone === "cooldown" ? SVG_ICONS.clock : tone === "person" ? SVG_ICONS.alertTriangle : "";
+  els.compareAgreementText.textContent = subText ? `${title} — ${subText}` : title;
+  els.compareActionBanner.className = "compare-action-banner hidden";
+  els.compareActionBanner.textContent = "";
+}
+
 function startEsp32Watch() {
   if (state.esp32WatchActive) return;
   state.esp32WatchActive = true;
   state.esp32WatchPhase = "idle";
   state.esp32PersonLeftAt = null;
   state.esp32LastAction = null;
+  state.esp32Response = null;
+  state.esp32PreviewUrl = null;
 
   els.btnEsp32Watch.className = "btn-danger";
   els.btnEsp32Watch.innerHTML = `${SVG_ICONS.stop}<span>Hentikan Pantau</span>`;
@@ -1167,6 +1203,10 @@ function startEsp32Watch() {
     "STANDBY",
     "Auto-Trigger: Aktif",
     "Kamera memantau area sandal. Menunggu manusia masuk ke frame..."
+  );
+  resetResultPanel(
+    "STANDBY · MENUNGGU MANUSIA",
+    "Kamera ESP32 aktif memantau. Klasifikasi baru berjalan setelah manusia masuk lalu keluar frame."
   );
 
   pollEsp32WatchFrame();
@@ -1188,7 +1228,7 @@ function stopEsp32Watch() {
   els.systemStatusPill.className = "status-pill status-ready";
   els.systemStatusText.textContent = "Model Siap";
 
-  if (state.esp32LastAction) {
+  if (state.esp32LastAction && state.esp32Response) {
     updateEsp32ActionBanner(state.esp32Response);
   } else {
     setEsp32WatchBanner(
@@ -1196,6 +1236,10 @@ function stopEsp32Watch() {
       "MODE SIAP",
       "Auto-Trigger: Nonaktif",
       "Pemantauan otomatis dihentikan. Tekan \"Mulai Pantau Otomatis\" atau \"Ambil Foto & Prediksi\"."
+    );
+    resetResultPanel(
+      "ESP32-CAM SIAP",
+      "Pilih \"Mulai Pantau Otomatis\" atau \"Ambil Foto & Prediksi\" manual."
     );
   }
 }
@@ -1247,9 +1291,14 @@ async function pollEsp32WatchFrame() {
     showEsp32LiveFrame(person.preview_url);
 
     if (person.person_detected) {
+      const enteredNewCycle = state.esp32WatchPhase !== "person_present";
       state.esp32WatchPhase = "person_present";
       state.esp32PersonLeftAt = null;
       state.esp32LastAction = null;
+      state.esp32Response = null;
+
+      const confPct = Number(person.max_confidence || 0).toFixed(0);
+      const msg = `Orang terdeteksi (${person.person_count} org, ${confPct}%). Klasifikasi ditahan sampai orang keluar frame...`;
 
       els.esp32HudBadge.className = "hud-badge hud-uncertain";
       els.esp32HudText.textContent = `ESP32 | MANUSIA (${person.person_count}) · SIAP-SIAP`;
@@ -1257,12 +1306,17 @@ async function pollEsp32WatchFrame() {
       setEsp32WatchBanner(
         "person",
         "MANUSIA TERDETEKSI",
-        `Keyakinan: ${Number(person.max_confidence || 0).toFixed(0)}%`,
-        "Orang terdeteksi di frame. Kamera bersiap memotret otomatis setelah orang keluar..."
+        `Keyakinan: ${confPct}%`,
+        msg
       );
+      if (enteredNewCycle) {
+        resetResultPanel("MANUSIA TERDETEKSI · SIAP-SIAP", msg);
+      }
+      syncRightPanelWatchStatus("MANUSIA TERDETEKSI · SIAP-SIAP", msg, "person");
     } else if (state.esp32WatchPhase === "person_present") {
       state.esp32WatchPhase = "cooldown";
       state.esp32PersonLeftAt = Date.now();
+      const msg = "Manusia keluar frame. Memastikan area kosong selama 1,5 detik sebelum capture & klasifikasi...";
 
       els.esp32HudBadge.className = "hud-badge hud-uncertain";
       els.esp32HudText.textContent = "ESP32 | KELUAR FRAME · STABILISASI";
@@ -1271,13 +1325,15 @@ async function pollEsp32WatchFrame() {
         "cooldown",
         "KELUAR FRAME",
         "Jeda 1,5 detik...",
-        "Manusia keluar frame. Memastikan area kosong sebelum capture & klasifikasi otomatis..."
+        msg
       );
+      syncRightPanelWatchStatus("KELUAR FRAME · STABILISASI", msg, "cooldown");
     } else if (state.esp32WatchPhase === "cooldown") {
       const remaining = Math.max(
         0,
         ((ESP32_LEAVE_COOLDOWN_MS - (Date.now() - (state.esp32PersonLeftAt || Date.now()))) / 1000)
       );
+      const msg = "Area sudah kosong. Menjalankan capture dan klasifikasi kerapian sandal...";
       els.esp32HudBadge.className = "hud-badge hud-uncertain";
       els.esp32HudText.textContent = "ESP32 | MENGAMBIL FOTO...";
       els.esp32HudLatency.textContent = `${person.latency_ms ?? "--"} ms`;
@@ -1285,13 +1341,15 @@ async function pollEsp32WatchFrame() {
         "cooldown",
         "MEMOTRET & MENILAI",
         remaining > 0 ? `Tunggu ${remaining.toFixed(1)} dtk` : "Memproses...",
-        "Area sudah kosong. Menjalankan capture dan klasifikasi kerapian sandal..."
+        msg
       );
+      syncRightPanelWatchStatus("MEMOTRET & MENGKLASIFIKASI...", msg, "cooldown");
     } else {
       state.esp32WatchPhase = "idle";
       if (state.esp32LastAction && state.esp32Response) {
         updateEsp32ActionBanner(state.esp32Response);
       } else {
+        const msg = "Area kosong. Menunggu manusia masuk ke frame sebelum klasifikasi berjalan...";
         els.esp32HudBadge.className = "hud-badge hud-uncertain";
         els.esp32HudText.textContent = "ESP32 | STANDBY · AREA KOSONG";
         els.esp32HudLatency.textContent = `${person.latency_ms ?? "--"} ms`;
@@ -1299,8 +1357,9 @@ async function pollEsp32WatchFrame() {
           "standby",
           "STANDBY",
           "Auto-Trigger: Aktif",
-          "Area kosong. Menunggu manusia masuk ke frame..."
+          msg
         );
+        syncRightPanelWatchStatus("STANDBY · MENUNGGU MANUSIA", msg, "neutral");
       }
     }
   } catch (err) {
@@ -1377,10 +1436,16 @@ els.switchBtns.forEach((btn) => {
     } else if (state.inputMode === "esp32") {
       if (state.esp32Response && state.esp32Response.mode === state.modelMode) {
         renderResults(state.esp32Response, "esp32");
-      } else if (state.esp32PreviewUrl) {
-        captureAndPredictEsp32();
+      } else if (state.esp32WatchActive) {
+        resetResultPanel(
+          "AUTO-PANTAU AKTIF",
+          "Mode model diganti. Menunggu siklus deteksi manusia masuk lalu keluar frame..."
+        );
       } else {
-        resetResultPanel("ESP32-CAM SIAP", "Tekan \"Ambil Foto & Prediksi\" untuk mengambil gambar dari ESP32-CAM.");
+        resetResultPanel(
+          "ESP32-CAM SIAP",
+          "Pilih \"Mulai Pantau Otomatis\" (skenario deteksi manusia) atau \"Ambil Foto & Prediksi\" manual."
+        );
       }
     }
   });
@@ -1423,7 +1488,10 @@ els.tabBtns.forEach((btn) => {
       if (state.esp32Response && state.esp32Response.mode === state.modelMode) {
         renderResults(state.esp32Response, "esp32");
       } else {
-        resetResultPanel("ESP32-CAM SIAP", "Tekan \"Ambil Foto & Prediksi\" untuk mengambil gambar dari ESP32-CAM.");
+        resetResultPanel(
+          "ESP32-CAM SIAP",
+          "Pilih \"Mulai Pantau Otomatis\" (skenario deteksi manusia) atau \"Ambil Foto & Prediksi\" manual."
+        );
       }
     }
   });

@@ -972,6 +972,12 @@ button:disabled {
   color: var(--uncertain-dark);
 }
 
+.banner-person {
+  background: #eff6ff;
+  border-color: #60a5fa;
+  color: #1d4ed8;
+}
+
 .banner-left {
   display: flex;
   align-items: center;
@@ -1171,6 +1177,12 @@ button:disabled {
   background: var(--uncertain-bg);
   border-color: var(--uncertain);
   color: var(--uncertain-dark);
+}
+
+.agree-person {
+  background: #eff6ff;
+  border-color: #60a5fa;
+  color: #1d4ed8;
 }
 
 .compare-grid {

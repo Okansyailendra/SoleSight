@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+import threading
 import time
 from pathlib import Path
 from typing import Any
 
+import cv2
 import joblib
+import numpy as np
 import pandas as pd
 from PIL import Image
 from ultralytics import YOLO
@@ -66,6 +69,92 @@ class SoleSightPredictor:
         self.metrics: dict[str, Any] = dict(artifact.get("metrics", {}))
 
         self.yolo_model = YOLO(str(self.yolo_path))
+        self.person_path = models_dir / "yolov8n.pt"
+        self._person_lock = threading.Lock()
+        self._person_model: YOLO | None = None
+
+    def _get_person_model(self) -> YOLO:
+        """Muat model YOLOv8n deteksi objek (COCO class 'person') secara lazy & thread-safe."""
+        with self._person_lock:
+            if self._person_model is None:
+                source = str(self.person_path) if self.person_path.exists() else "yolov8n.pt"
+                self._person_model = YOLO(source)
+            return self._person_model
+
+    def detect_person(
+        self,
+        img_pil: Image.Image,
+        conf_threshold: float = 0.40,
+        include_preview: bool = False,
+    ) -> dict[str, Any]:
+        """Mendeteksi keberadaan manusia (class COCO 0) pada frame tanpa memodifikasi citra asli."""
+        t0 = time.perf_counter()
+        res = self._get_person_model()(
+            img_pil,
+            classes=[0],
+            conf=conf_threshold,
+            imgsz=320,
+            verbose=False,
+        )[0]
+
+        boxes: list[dict[str, Any]] = []
+        raw_boxes = getattr(res, "boxes", None)
+        if raw_boxes is not None and len(raw_boxes) > 0:
+            xyxy_list = raw_boxes.xyxy.tolist()
+            conf_list = raw_boxes.conf.tolist()
+            for coords, conf_val in zip(xyxy_list, conf_list):
+                x1, y1, x2, y2 = [float(v) for v in coords]
+                boxes.append(
+                    {
+                        "x1": round(x1, 1),
+                        "y1": round(y1, 1),
+                        "x2": round(x2, 1),
+                        "y2": round(y2, 1),
+                        "confidence": round(float(conf_val) * 100.0, 2),
+                    }
+                )
+
+        max_conf = max((b["confidence"] for b in boxes), default=0.0)
+        latency_ms = round((time.perf_counter() - t0) * 1000.0, 1)
+
+        payload: dict[str, Any] = {
+            "person_detected": len(boxes) > 0,
+            "person_count": len(boxes),
+            "max_confidence": max_conf,
+            "boxes": boxes,
+            "latency_ms": latency_ms,
+        }
+
+        if include_preview:
+            orig_w, orig_h = img_pil.size
+            preview_img = img_pil.copy()
+            preview_img.thumbnail((960, 960))
+            prev_w, prev_h = preview_img.size
+            scale_x = prev_w / max(1, orig_w)
+            scale_y = prev_h / max(1, orig_h)
+            arr_rgb = np.array(preview_img)
+
+            for box in boxes:
+                px1 = int(round(box["x1"] * scale_x))
+                py1 = int(round(box["y1"] * scale_y))
+                px2 = int(round(box["x2"] * scale_x))
+                py2 = int(round(box["y2"] * scale_y))
+                cv2.rectangle(arr_rgb, (px1, py1), (px2, py2), (37, 99, 235), 2)
+                tag = f"Manusia {box['confidence']:.0f}%"
+                cv2.putText(
+                    arr_rgb,
+                    tag,
+                    (px1, max(18, py1 - 6)),
+                    cv2.FONT_HERSHEY_SIMPLEX,
+                    0.55,
+                    (37, 99, 235),
+                    2,
+                    cv2.LINE_AA,
+                )
+
+            payload["preview_url"] = encode_jpeg_data_url(arr_rgb, quality=82)
+
+        return payload
 
     def get_model_info(self) -> dict[str, Any]:
         """Mengembalikan metadata dan metrik evaluasi kedua model."""

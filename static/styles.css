@@ -801,6 +801,110 @@ button:disabled {
   cursor: pointer;
 }
 
+.esp32-watch-hint {
+  margin: 8px 0 0;
+  font-size: 11px;
+  color: var(--text-soft);
+}
+
+.esp32-watch-banner {
+  margin-top: 12px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1.5px solid var(--border);
+  background: var(--bg);
+  transition: background 0.2s ease, border-color 0.2s ease;
+}
+
+.esp32-watch-banner.watch-neutral {
+  background: var(--bg);
+  border-color: var(--border);
+  color: var(--text-muted);
+}
+
+.esp32-watch-banner.watch-standby {
+  background: #f8fafc;
+  border-color: #cbd5e1;
+  color: #334155;
+}
+
+.esp32-watch-banner.watch-person {
+  background: #eff6ff;
+  border-color: #60a5fa;
+  color: #1d4ed8;
+}
+
+.esp32-watch-banner.watch-cooldown {
+  background: var(--uncertain-bg);
+  border-color: var(--uncertain);
+  color: var(--uncertain-dark);
+}
+
+.esp32-watch-banner.watch-rapi {
+  background: var(--rapi-bg);
+  border-color: var(--rapi);
+  color: var(--rapi-dark);
+}
+
+.esp32-watch-banner.watch-berantakan {
+  background: var(--berantakan-bg);
+  border-color: var(--berantakan);
+  color: var(--berantakan-dark);
+}
+
+.esp32-watch-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.esp32-watch-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  background: rgba(255, 255, 255, 0.75);
+  border: 1px solid currentColor;
+}
+
+.esp32-watch-message {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.45;
+}
+
+.compare-action-banner {
+  margin-top: 10px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 700;
+  border: 1.5px solid var(--border);
+}
+
+.compare-action-banner.action-rapi {
+  background: var(--rapi-bg);
+  border-color: var(--rapi);
+  color: var(--rapi-dark);
+}
+
+.compare-action-banner.action-berantakan {
+  background: var(--berantakan-bg);
+  border-color: var(--berantakan);
+  color: var(--berantakan-dark);
+}
+
+.compare-action-banner.action-uncertain {
+  background: var(--uncertain-bg);
+  border-color: var(--uncertain);
+  color: var(--uncertain-dark);
+}
+
 /* Right Column Cards */
 .result-card,
 .detail-card {

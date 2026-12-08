@@ -35,6 +35,11 @@ const state = {
   esp32PreviewUrl: null,
   esp32InFlight: false,
   esp32LedState: "off",
+  esp32WatchActive: false,
+  esp32WatchPhase: "idle",   // idle | person_present | cooldown
+  esp32WatchTimer: null,
+  esp32PersonLeftAt: null,
+  esp32LastAction: null,
 };
 
 const els = {
@@ -59,6 +64,11 @@ const els = {
   esp32HudText: document.getElementById("esp32-hud-text"),
   esp32HudLatency: document.getElementById("esp32-hud-latency"),
   esp32Loading: document.getElementById("esp32-loading"),
+  esp32WatchBanner: document.getElementById("esp32-watch-banner"),
+  esp32WatchPill: document.getElementById("esp32-watch-pill"),
+  esp32WatchSubmeta: document.getElementById("esp32-watch-submeta"),
+  esp32WatchMessage: document.getElementById("esp32-watch-message"),
+  btnEsp32Watch: document.getElementById("btn-esp32-watch"),
   btnEsp32Capture: document.getElementById("btn-esp32-capture"),
   btnEsp32Led: document.getElementById("btn-esp32-led"),
   esp32AutoLed: document.getElementById("esp32-auto-led"),
@@ -107,6 +117,7 @@ const els = {
   compareAgreementBanner: document.getElementById("compare-agreement-banner"),
   compareAgreementIcon: document.getElementById("compare-agreement-icon"),
   compareAgreementText: document.getElementById("compare-agreement-text"),
+  compareActionBanner: document.getElementById("compare-action-banner"),
   cmpEnsLatency: document.getElementById("cmp-ens-latency"),
   cmpEnsPill: document.getElementById("cmp-ens-pill"),
   cmpEnsFeat: document.getElementById("cmp-ens-feat"),
@@ -146,7 +157,7 @@ function formatStatusLabel(pred, conf) {
     return {
       key: "rapi",
       title: "RAPI",
-      sub: "",
+      sub: "Terima kasih, sandal/sepatu sudah tertata rapi.",
       bannerClass: "banner-rapi",
       hudClass: "hud-rapi",
       pillClass: "pill-rapi",
@@ -156,7 +167,7 @@ function formatStatusLabel(pred, conf) {
   return {
     key: "berantakan",
     title: "BERANTAKAN",
-    sub: "",
+    sub: "Tolong rapikan kembali sandal/sepatu Anda!",
     bannerClass: "banner-berantakan",
     hudClass: "hud-berantakan",
     pillClass: "pill-berantakan",
@@ -216,6 +227,8 @@ function resetResultPanel(title = "MENUNGGU INPUT", subText = "") {
   els.compareAgreementIcon.innerHTML = "";
   els.compareAgreementText.textContent =
     subText || "Pilih gambar atau ambil foto ESP32-CAM untuk membandingkan kedua model.";
+  els.compareActionBanner.className = "compare-action-banner hidden";
+  els.compareActionBanner.textContent = "";
   els.cmpEnsLatency.textContent = "-- ms";
   els.cmpEnsPill.className = "cmp-pill pill-neutral";
   els.cmpEnsPill.textContent = "--";
@@ -407,6 +420,27 @@ function renderComparisonCard(data) {
     els.esp32HudText.textContent = `ESP32 | YOLO: ${yoloState.title} · ENS: ${ensState.title}`;
     els.esp32HudLatency.textContent = `Y:${yolo.latency_ms}ms · E:${ens.latency_ms}ms`;
   }
+
+  const action = resolveActionSummary(data);
+  els.compareActionBanner.className = `compare-action-banner action-${action.key}`;
+  els.compareActionBanner.textContent = `${action.title} — ${action.sub}`;
+}
+
+function resolveActionSummary(data) {
+  if (state.modelMode === "compare" && data.ensemble && data.yolo) {
+    const ensState = formatStatusLabel(data.ensemble.prediction, data.ensemble.confidence);
+    const yoloState = formatStatusLabel(data.yolo.prediction, data.yolo.confidence);
+    if (ensState.key === "berantakan" || yoloState.key === "berantakan") {
+      return formatStatusLabel("berantakan", 100);
+    }
+    if (ensState.key === "rapi" && yoloState.key === "rapi") {
+      return formatStatusLabel("rapi", 100);
+    }
+    return formatStatusLabel("rapi", state.threshold - 1);
+  }
+  const active = state.modelMode === "yolo" ? data.yolo : data.ensemble;
+  if (!active) return formatStatusLabel("rapi", state.threshold - 1);
+  return formatStatusLabel(active.prediction, active.confidence);
 }
 
 function pushHistory(filename, data) {
@@ -1082,6 +1116,207 @@ async function toggleEsp32Led() {
   }
 }
 
+const ESP32_WATCH_INTERVAL_MS = 550;
+const ESP32_LEAVE_COOLDOWN_MS = 1500;
+
+function setEsp32WatchBanner(variant, pillText, submetaText, messageText) {
+  els.esp32WatchBanner.className = `esp32-watch-banner watch-${variant}`;
+  els.esp32WatchPill.textContent = pillText;
+  els.esp32WatchSubmeta.textContent = submetaText;
+  els.esp32WatchMessage.textContent = messageText;
+}
+
+function showEsp32LiveFrame(previewUrl) {
+  if (!previewUrl) return;
+  els.esp32IdleMsg.classList.add("hidden");
+  els.esp32Preview.src = previewUrl;
+  els.esp32Preview.classList.remove("hidden");
+  els.esp32HudTop.classList.remove("hidden");
+}
+
+function updateEsp32ActionBanner(data) {
+  const action = resolveActionSummary(data);
+  state.esp32LastAction = action;
+  const variant = action.key === "rapi" ? "rapi" : action.key === "berantakan" ? "berantakan" : "cooldown";
+  const prefix = state.esp32WatchActive ? "AUTO · HASIL TERAKHIR" : "HASIL DETEKSI";
+  const submeta = state.esp32WatchActive ? "Menunggu orang berikutnya..." : "Capture Manual";
+  setEsp32WatchBanner(variant, `${prefix} (${action.title})`, submeta, `${action.title} — ${action.sub}`);
+}
+
+function scheduleEsp32WatchLoop() {
+  if (!state.esp32WatchActive) return;
+  if (state.esp32WatchTimer) clearTimeout(state.esp32WatchTimer);
+  state.esp32WatchTimer = setTimeout(pollEsp32WatchFrame, ESP32_WATCH_INTERVAL_MS);
+}
+
+function startEsp32Watch() {
+  if (state.esp32WatchActive) return;
+  state.esp32WatchActive = true;
+  state.esp32WatchPhase = "idle";
+  state.esp32PersonLeftAt = null;
+  state.esp32LastAction = null;
+
+  els.btnEsp32Watch.className = "btn-danger";
+  els.btnEsp32Watch.innerHTML = `${SVG_ICONS.stop}<span>Hentikan Pantau</span>`;
+  els.btnEsp32Capture.disabled = true;
+  els.systemStatusPill.className = "status-pill status-live";
+  els.systemStatusText.textContent = "ESP32 Auto-Pantau Aktif";
+
+  setEsp32WatchBanner(
+    "standby",
+    "STANDBY",
+    "Auto-Trigger: Aktif",
+    "Kamera memantau area sandal. Menunggu manusia masuk ke frame..."
+  );
+
+  pollEsp32WatchFrame();
+}
+
+function stopEsp32Watch() {
+  if (!state.esp32WatchActive) return;
+  state.esp32WatchActive = false;
+  state.esp32WatchPhase = "idle";
+  state.esp32PersonLeftAt = null;
+  if (state.esp32WatchTimer) {
+    clearTimeout(state.esp32WatchTimer);
+    state.esp32WatchTimer = null;
+  }
+
+  els.btnEsp32Watch.className = "btn-primary";
+  els.btnEsp32Watch.innerHTML = `${SVG_ICONS.play}<span>Mulai Pantau Otomatis</span>`;
+  els.btnEsp32Capture.disabled = false;
+  els.systemStatusPill.className = "status-pill status-ready";
+  els.systemStatusText.textContent = "Model Siap";
+
+  if (state.esp32LastAction) {
+    updateEsp32ActionBanner(state.esp32Response);
+  } else {
+    setEsp32WatchBanner(
+      "neutral",
+      "MODE SIAP",
+      "Auto-Trigger: Nonaktif",
+      "Pemantauan otomatis dihentikan. Tekan \"Mulai Pantau Otomatis\" atau \"Ambil Foto & Prediksi\"."
+    );
+  }
+}
+
+async function pollEsp32WatchFrame() {
+  if (!state.esp32WatchActive || state.esp32InFlight) {
+    if (state.esp32WatchActive && state.esp32InFlight) scheduleEsp32WatchLoop();
+    return;
+  }
+
+  state.esp32InFlight = true;
+  const url = els.esp32UrlInput.value.trim() || "http://192.168.4.1";
+  const cooldownDone =
+    state.esp32WatchPhase === "cooldown" &&
+    state.esp32PersonLeftAt !== null &&
+    Date.now() - state.esp32PersonLeftAt >= ESP32_LEAVE_COOLDOWN_MS;
+
+  try {
+    const form = new FormData();
+    form.append("url", url);
+    form.append("mode", state.modelMode);
+    form.append("allow_classify", cooldownDone ? "true" : "false");
+    form.append("include_visuals", "true");
+    form.append("auto_led", els.esp32AutoLed.checked ? "true" : "false");
+    form.append("threshold", String(state.threshold));
+    form.append("person_conf", "0.40");
+
+    const res = await fetch("/api/esp32/watch-frame", { method: "POST", body: form });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || "Gagal memantau ESP32-CAM.");
+    if (!state.esp32WatchActive) return;
+
+    if (data.esp32_url) els.esp32UrlInput.value = data.esp32_url;
+    const person = data.person || {};
+    setEsp32StatusText(`Auto-Pantau aktif · Terhubung ke ${els.esp32UrlInput.value}`, "ok");
+
+    if (data.classified && data.classification) {
+      state.esp32WatchPhase = "idle";
+      state.esp32PersonLeftAt = null;
+      if (data.classification.led_status?.ok) {
+        updateEsp32LedButton(data.classification.led_status.state);
+      }
+      renderResults(data.classification, "esp32");
+      updateEsp32ActionBanner(data.classification);
+      pushHistory("esp32_auto_capture.jpg", data.classification);
+      return;
+    }
+
+    showEsp32LiveFrame(person.preview_url);
+
+    if (person.person_detected) {
+      state.esp32WatchPhase = "person_present";
+      state.esp32PersonLeftAt = null;
+      state.esp32LastAction = null;
+
+      els.esp32HudBadge.className = "hud-badge hud-uncertain";
+      els.esp32HudText.textContent = `ESP32 | MANUSIA (${person.person_count}) · SIAP-SIAP`;
+      els.esp32HudLatency.textContent = `${person.latency_ms ?? "--"} ms`;
+      setEsp32WatchBanner(
+        "person",
+        "MANUSIA TERDETEKSI",
+        `Keyakinan: ${Number(person.max_confidence || 0).toFixed(0)}%`,
+        "Orang terdeteksi di frame. Kamera bersiap memotret otomatis setelah orang keluar..."
+      );
+    } else if (state.esp32WatchPhase === "person_present") {
+      state.esp32WatchPhase = "cooldown";
+      state.esp32PersonLeftAt = Date.now();
+
+      els.esp32HudBadge.className = "hud-badge hud-uncertain";
+      els.esp32HudText.textContent = "ESP32 | KELUAR FRAME · STABILISASI";
+      els.esp32HudLatency.textContent = `${person.latency_ms ?? "--"} ms`;
+      setEsp32WatchBanner(
+        "cooldown",
+        "KELUAR FRAME",
+        "Jeda 1,5 detik...",
+        "Manusia keluar frame. Memastikan area kosong sebelum capture & klasifikasi otomatis..."
+      );
+    } else if (state.esp32WatchPhase === "cooldown") {
+      const remaining = Math.max(
+        0,
+        ((ESP32_LEAVE_COOLDOWN_MS - (Date.now() - (state.esp32PersonLeftAt || Date.now()))) / 1000)
+      );
+      els.esp32HudBadge.className = "hud-badge hud-uncertain";
+      els.esp32HudText.textContent = "ESP32 | MENGAMBIL FOTO...";
+      els.esp32HudLatency.textContent = `${person.latency_ms ?? "--"} ms`;
+      setEsp32WatchBanner(
+        "cooldown",
+        "MEMOTRET & MENILAI",
+        remaining > 0 ? `Tunggu ${remaining.toFixed(1)} dtk` : "Memproses...",
+        "Area sudah kosong. Menjalankan capture dan klasifikasi kerapian sandal..."
+      );
+    } else {
+      state.esp32WatchPhase = "idle";
+      if (state.esp32LastAction && state.esp32Response) {
+        updateEsp32ActionBanner(state.esp32Response);
+      } else {
+        els.esp32HudBadge.className = "hud-badge hud-uncertain";
+        els.esp32HudText.textContent = "ESP32 | STANDBY · AREA KOSONG";
+        els.esp32HudLatency.textContent = `${person.latency_ms ?? "--"} ms`;
+        setEsp32WatchBanner(
+          "standby",
+          "STANDBY",
+          "Auto-Trigger: Aktif",
+          "Area kosong. Menunggu manusia masuk ke frame..."
+        );
+      }
+    }
+  } catch (err) {
+    setEsp32StatusText(err.message || "Koneksi auto-pantau ESP32 terganggu.", "err");
+    setEsp32WatchBanner(
+      "cooldown",
+      "KONEKSI TERGANGGU",
+      "Mencoba ulang...",
+      err.message || "Gagal mengambil frame dari ESP32-CAM. Pastikan Wi-Fi terhubung."
+    );
+  } finally {
+    state.esp32InFlight = false;
+    scheduleEsp32WatchLoop();
+  }
+}
+
 async function captureAndPredictEsp32() {
   if (state.esp32InFlight) return;
   state.esp32InFlight = true;
@@ -1109,13 +1344,14 @@ async function captureAndPredictEsp32() {
 
     setEsp32StatusText(`Terhubung · Foto terbaru berhasil diambil dari ${url}`, "ok");
     renderResults(data, "esp32");
+    updateEsp32ActionBanner(data);
     pushHistory("esp32_capture.jpg", data);
   } catch (err) {
     setEsp32StatusText(err.message || "Gagal mengambil foto dari ESP32.", "err");
   } finally {
     state.esp32InFlight = false;
     els.esp32Loading.classList.add("hidden");
-    els.btnEsp32Capture.disabled = false;
+    els.btnEsp32Capture.disabled = state.esp32WatchActive;
   }
 }
 
@@ -1159,6 +1395,9 @@ els.tabBtns.forEach((btn) => {
 
     if (state.inputMode !== "camera" && state.cameraActive) {
       stopCamera();
+    }
+    if (state.inputMode !== "esp32" && state.esp32WatchActive) {
+      stopEsp32Watch();
     }
 
     if (state.inputMode === "upload") {
@@ -1296,6 +1535,13 @@ window.addEventListener("beforeunload", () => {
 
 els.btnEsp32Discover.addEventListener("click", discoverEsp32);
 els.btnEsp32Status.addEventListener("click", checkEsp32Status);
+els.btnEsp32Watch.addEventListener("click", () => {
+  if (state.esp32WatchActive) {
+    stopEsp32Watch();
+  } else {
+    startEsp32Watch();
+  }
+});
 els.btnEsp32Capture.addEventListener("click", captureAndPredictEsp32);
 els.btnEsp32Led.addEventListener("click", toggleEsp32Led);
 

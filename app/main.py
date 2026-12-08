@@ -221,14 +221,8 @@ async def esp32_led(
         ) from exc
 
 
-@app.post("/api/esp32/capture-predict")
-async def esp32_capture_predict(
-    url: str = Form(DEFAULT_ESP32_URL),
-    mode: Literal["ensemble", "yolo", "compare"] = Form("ensemble"),
-    include_visuals: bool = Form(True),
-    auto_led: bool = Form(True),
-    threshold: float = Form(60.0),
-) -> dict[str, object]:
+async def _fetch_esp32_image(url: str) -> tuple[str, object]:
+    """Ambil dan dekode satu frame RGB dari endpoint /capture ESP32-CAM."""
     try:
         normalized_url = normalize_esp32_url(url)
         raw_bytes = await asyncio.to_thread(fetch_esp32_capture, normalized_url)
@@ -248,7 +242,40 @@ async def esp32_capture_predict(
             detail=f"Gagal membaca gambar dari ESP32-CAM: {exc}",
         ) from exc
 
-    result = _get_predictor().predict(
+    return normalized_url, img_pil
+
+
+async def _apply_esp32_auto_led(
+    result: dict[str, object],
+    normalized_url: str,
+    mode: Literal["ensemble", "yolo", "compare"],
+    threshold: float,
+) -> None:
+    led_state = _resolve_esp32_led_state(result, mode, threshold)
+    try:
+        result["led_status"] = await asyncio.to_thread(
+            set_esp32_led, normalized_url, led_state
+        )
+    except Exception as exc:
+        result["led_status"] = {
+            "ok": False,
+            "state": led_state,
+            "error": str(exc),
+        }
+
+
+@app.post("/api/esp32/capture-predict")
+async def esp32_capture_predict(
+    url: str = Form(DEFAULT_ESP32_URL),
+    mode: Literal["ensemble", "yolo", "compare"] = Form("ensemble"),
+    include_visuals: bool = Form(True),
+    auto_led: bool = Form(True),
+    threshold: float = Form(60.0),
+) -> dict[str, object]:
+    normalized_url, img_pil = await _fetch_esp32_image(url)
+
+    result = await asyncio.to_thread(
+        _get_predictor().predict,
         img_pil,
         mode=mode,
         include_visuals=include_visuals,
@@ -258,19 +285,55 @@ async def esp32_capture_predict(
     result["esp32_url"] = normalized_url
 
     if auto_led:
-        led_state = _resolve_esp32_led_state(result, mode, threshold)
-        try:
-            result["led_status"] = await asyncio.to_thread(
-                set_esp32_led, normalized_url, led_state
-            )
-        except Exception as exc:
-            result["led_status"] = {
-                "ok": False,
-                "state": led_state,
-                "error": str(exc),
-            }
+        await _apply_esp32_auto_led(result, normalized_url, mode, threshold)
 
     return result
+
+
+@app.post("/api/esp32/watch-frame")
+async def esp32_watch_frame(
+    url: str = Form(DEFAULT_ESP32_URL),
+    mode: Literal["ensemble", "yolo", "compare"] = Form("ensemble"),
+    allow_classify: bool = Form(False),
+    include_visuals: bool = Form(True),
+    auto_led: bool = Form(True),
+    threshold: float = Form(60.0),
+    person_conf: float = Form(0.40),
+) -> dict[str, object]:
+    """Pantau frame ESP32 untuk deteksi manusia dan klasifikasi otomatis saat frame kembali kosong."""
+    normalized_url, img_pil = await _fetch_esp32_image(url)
+    pred_service = _get_predictor()
+
+    person_info = await asyncio.to_thread(
+        pred_service.detect_person,
+        img_pil,
+        conf_threshold=person_conf,
+        include_preview=True,
+    )
+
+    response: dict[str, object] = {
+        "esp32_url": normalized_url,
+        "person": person_info,
+        "classified": False,
+        "classification": None,
+    }
+
+    if allow_classify and not person_info["person_detected"]:
+        cls_result = await asyncio.to_thread(
+            pred_service.predict,
+            img_pil,
+            mode=mode,
+            include_visuals=include_visuals,
+            include_preview=True,
+        )
+        cls_result["filename"] = "esp32_auto_capture.jpg"
+        cls_result["esp32_url"] = normalized_url
+        if auto_led:
+            await _apply_esp32_auto_led(cls_result, normalized_url, mode, threshold)
+        response["classified"] = True
+        response["classification"] = cls_result
+
+    return response
 
 
 @app.get("/api/camera/devices")

@@ -1,12 +1,12 @@
 const SVG_ICONS = {
-  checkCircle: `<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></svg>`,
-  xCircle: `<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>`,
-  alertTriangle: `<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>`,
+  checkCircle: `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></svg>`,
+  xCircle: `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>`,
+  alertTriangle: `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>`,
   clock: `<svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>`,
   bolt: `<svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="#2563eb" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>`,
-  play: `<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="5 3 19 12 5 21 5 3"/></svg>`,
-  stop: `<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="5" width="14" height="14" rx="2"/></svg>`,
-  pause: `<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>`,
+  play: `<svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="5 3 19 12 5 21 5 3"/></svg>`,
+  stop: `<svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="5" width="14" height="14" rx="2"/></svg>`,
+  pause: `<svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>`,
 };
 
 const state = {
@@ -137,9 +137,123 @@ const els = {
   snapshotCount: document.getElementById("snapshot-count"),
   snapshotList: document.getElementById("snapshot-list"),
   btnInfoModel: document.getElementById("btn-info-model"),
+  btnBenchCircle: document.getElementById("btn-bench-circle"),
+  navBenchmarkBtn: document.getElementById("nav-benchmark-btn"),
+  navCompareBtn: document.getElementById("nav-compare-btn"),
+  btnOpenBenchInline: document.getElementById("btn-open-bench-inline"),
   modelInfoModal: document.getElementById("model-info-modal"),
   btnCloseModal: document.getElementById("btn-close-modal"),
+  // Norix UI telemetry hooks
+  contextTitle: document.getElementById("context-title"),
+  contextSubtitle: document.getElementById("context-subtitle"),
+  stageCardTitle: document.getElementById("stage-card-title"),
+  uploadHudRight: document.getElementById("upload-hud-right"),
+  ctxStatusDot: document.getElementById("ctx-status-dot"),
+  ctxLatencyValue: document.getElementById("ctx-latency-value"),
+  verdictRingArc: document.getElementById("verdict-ring-arc"),
+  verdictModelTag: document.getElementById("verdict-model-tag"),
+  psdSpectrumBars: document.getElementById("psd-spectrum-bars"),
+  yoloBenchmarkCard: document.getElementById("yolo-benchmark-card"),
+  healthBigScore: document.getElementById("health-big-score"),
+  healthDeltaPill: document.getElementById("health-delta-pill"),
+  healthBarRight: document.getElementById("health-bar-right"),
+  yoloThresholdMirror: document.getElementById("yolo-threshold-mirror"),
+  yoloLiveLatency: document.getElementById("yolo-live-latency"),
+  aiInsightDot: document.getElementById("ai-insight-dot"),
+  aiInsightTag: document.getElementById("ai-insight-tag"),
+  aiInsightText: document.getElementById("ai-insight-text"),
+  aiInsightBars: document.getElementById("ai-insight-bars"),
 };
+
+const GAUGE_CIRCUMFERENCE = 301.59;
+const MINI_RING_CIRCUMFERENCE = 94.25;
+
+function setEngineStatus(variant, text) {
+  els.systemStatusPill.className = `engine-circle ${variant === "live" ? "status-live" : "status-ready"}`;
+  els.ctxStatusDot.className = `inline-dot ${variant === "live" ? "dot-live" : "dot-ready"}`;
+  els.systemStatusText.textContent = text;
+}
+
+function updateVerdictRing(confidencePct, statusKey) {
+  if (!els.verdictRingArc) return;
+  const pct = Math.max(0, Math.min(100, Number(confidencePct) || 0));
+  const offset = GAUGE_CIRCUMFERENCE * (1 - pct / 100);
+  els.verdictRingArc.style.strokeDashoffset = offset.toFixed(2);
+  els.verdictRingArc.className = `gauge-arc arc-${statusKey || "rapi"}`;
+}
+
+function renderSpectrumBars(features = null, statusKey = "rapi") {
+  if (!els.psdSpectrumBars) return;
+  const baseHeights = [42, 68, 34, 58, 76, 44, 64, 32, 72, 50, 88, 56, 38, 66, 48, 82, 36, 62, 85, 46, 64, 30, 54, 42];
+  const angleFactor = features ? Math.min(1.25, Math.max(0.55, 1 - (Number(features.line_angle_std) || 8) / 60)) : 0.9;
+  const objFactor = features ? Math.min(1.2, Math.max(0.7, (Number(features.num_objects) || 6) / 6)) : 1;
+
+  els.psdSpectrumBars.innerHTML = baseHeights
+    .map((h, i) => {
+      const mod = i % 2 === 0 ? angleFactor : objFactor;
+      const pct = Math.min(96, Math.max(22, Math.round(h * mod)));
+      const cls = i === 10 || i === 18 ? "spec-bar peak" : i % 3 === 1 ? "spec-bar mid" : "spec-bar";
+      return `<span class="${cls}" style="height:${pct}%"></span>`;
+    })
+    .join("");
+
+  if (els.uploadHudRight && features) {
+    els.uploadHudRight.textContent = `${features.num_objects} Objek · Sudut ${features.line_angle_std}°`;
+  } else if (els.uploadHudRight && statusKey) {
+    els.uploadHudRight.textContent = "448×448 Letterbox";
+  }
+}
+
+function renderInsightSpark(tone = "ok", confidence = 90) {
+  if (!els.aiInsightBars) return;
+  const pattern = [42, 64, 52, 78, 58, 88, 70, 84, 96, 76, 60, 92];
+  const scale = Math.max(0.45, Math.min(1, Number(confidence || 80) / 100));
+  els.aiInsightBars.innerHTML = pattern
+    .map((h, idx) => {
+      const val = Math.max(24, Math.round(h * scale));
+      const barCls =
+        tone === "err"
+          ? idx >= 7
+            ? "spark-col err"
+            : "spark-col"
+          : idx === 11
+          ? "spark-col ok"
+          : idx >= 7
+          ? "spark-col strong"
+          : "spark-col";
+      return `<span class="${barCls}" style="height:${val}%"></span>`;
+    })
+    .join("");
+}
+
+function updateInsightCard(statusInfo, activeData, isYolo, ensData) {
+  if (!els.aiInsightText || !els.aiInsightTag || !els.aiInsightDot) return;
+  const statusParent = els.aiInsightTag.parentElement;
+  if (statusInfo.key === "rapi") {
+    els.aiInsightDot.className = "inline-dot dot-ready";
+    statusParent.className = "insight-status";
+    els.aiInsightTag.textContent = "Susunan Sejajar";
+    els.aiInsightText.textContent = isYolo
+      ? `YOLOv8n-cls memastikan rak rapi dengan keyakinan ${activeData.confidence.toFixed(1)}% (${activeData.latency_ms} ms).`
+      : `Estimasi Soft Voting sepakat RAPI (${activeData.confidence.toFixed(1)}%) dengan variasi sudut ${ensData?.key_features?.line_angle_std ?? "--"}°.`;
+    renderInsightSpark("ok", activeData.confidence);
+  } else if (statusInfo.key === "berantakan") {
+    els.aiInsightDot.className = "inline-dot dot-live";
+    statusParent.className = "insight-status is-messy";
+    els.aiInsightTag.textContent = "Berantakan Terdeteksi";
+    els.aiInsightText.textContent =
+      state.inputMode === "esp32" || (state.inputMode === "camera" && els.esp32AutoLed?.checked)
+        ? `Keyakinan ${activeData.confidence.toFixed(1)}% di bawah standar kerapian; auto-LED ESP32 siap diaktifkan.`
+        : `Susunan tidak sejajar atau tumpang tindih terdeteksi (${activeData.confidence.toFixed(1)}%).`;
+    renderInsightSpark("err", activeData.confidence);
+  } else {
+    els.aiInsightDot.className = "inline-dot dot-warn";
+    statusParent.className = "insight-status is-warn";
+    els.aiInsightTag.textContent = "Perlu Posisi Ulang";
+    els.aiInsightText.textContent = `Keyakinan ${activeData.confidence.toFixed(1)}% berada di bawah ambang ${state.threshold}%. Atur jarak atau pencahayaan kamera.`;
+    renderInsightSpark("ok", activeData.confidence);
+  }
+}
 
 function formatStatusLabel(pred, conf) {
   if (conf < state.threshold) {
@@ -183,7 +297,8 @@ function syncVisibility() {
   els.cameraPanel.classList.toggle("hidden", !isCamera);
   els.esp32Panel.classList.toggle("hidden", !isEsp32);
   els.camDeviceWrap.classList.toggle("hidden", !isCamera);
-  els.thresholdCard.classList.toggle("hidden", !(isCamera || isEsp32));
+  els.btnChooseFile.classList.toggle("hidden", !isUpload);
+  els.thresholdCard.classList.remove("hidden");
 
   const showVisToggle = (isUpload || isEsp32) && (state.modelMode === "ensemble" || state.modelMode === "compare");
   els.visGroup.classList.toggle("hidden", !showVisToggle);
@@ -194,22 +309,49 @@ function syncVisibility() {
   els.ensembleDetailCard.classList.toggle("hidden", state.modelMode === "yolo");
   els.spatialFeaturesCard.classList.toggle("hidden", state.modelMode === "yolo");
   els.yoloDetailCard.classList.toggle("hidden", state.modelMode === "ensemble");
+  if (els.yoloBenchmarkCard) {
+    els.yoloBenchmarkCard.classList.toggle("hidden", state.modelMode !== "yolo");
+  }
+
+  if (els.navCompareBtn) {
+    els.navCompareBtn.classList.toggle("active", state.modelMode === "compare");
+  }
+  if (els.contextTitle && els.contextSubtitle && els.stageCardTitle) {
+    if (isCamera) {
+      els.contextTitle.textContent = "SoleSight Live Stream";
+      els.contextSubtitle.textContent = "Deteksi kerapian real-time via webcam, HP/virtual cam, atau Kinect Xbox 360.";
+      els.stageCardTitle.textContent = "Kamera Real-Time";
+    } else if (isEsp32) {
+      els.contextTitle.textContent = "ESP32-CAM Inspection";
+      els.contextSubtitle.textContent = "Pemantauan otomatis ShoeSense-CAM dan kontrol indikator LED jarak jauh.";
+      els.stageCardTitle.textContent = "ESP32-CAM & Visualisasi Citra";
+    } else {
+      els.contextTitle.textContent = "SoleSight Inspection";
+      els.contextSubtitle.textContent = "Pantau kerapian rak sandal & sepatu secara real-time.";
+      els.stageCardTitle.textContent = "Kanvas Inspeksi Rak";
+    }
+  }
 }
 
-function resetResultPanel(title = "MENUNGGU INPUT", subText = "") {
+function resetResultPanel(title = "MENUNGGU", subText = "") {
   const headerMap = {
-    ensemble: "HASIL PREDIKSI · ENSEMBLE (SOFT VOTING)",
-    yolo: "HASIL PREDIKSI · YOLOv8n-cls",
-    compare: "PERBANDINGAN LANGSUNG · ENSEMBLE VS YOLOv8n-cls",
+    ensemble: "Verdict · Ensemble",
+    yolo: "Verdict · YOLOv8n-cls",
+    compare: "Perbandingan Langsung",
   };
   els.resultHeaderLabel.textContent = headerMap[state.modelMode] || headerMap.ensemble;
+  if (els.verdictModelTag) {
+    els.verdictModelTag.textContent = state.modelMode === "yolo" ? "YOLOv8n" : "Ensemble";
+  }
   const iconHtml = state.modelMode === "yolo" ? SVG_ICONS.bolt : SVG_ICONS.clock;
   els.latencyChip.innerHTML = `${iconHtml}<span>-- ms</span>`;
+  if (els.ctxLatencyValue) els.ctxLatencyValue.textContent = "-- ms";
 
   els.statusBanner.className = "status-banner banner-neutral";
   els.bannerIcon.innerHTML = "";
   els.bannerLabel.textContent = title;
   els.bannerConfidence.textContent = "--%";
+  updateVerdictRing(0, "rapi");
 
   if (subText) {
     els.bannerSub.textContent = subText;
@@ -222,6 +364,10 @@ function resetResultPanel(title = "MENUNGGU INPUT", subText = "") {
   els.probRapiFill.style.width = "0%";
   els.probBerantakanText.textContent = "0.0%";
   els.probBerantakanFill.style.width = "0%";
+
+  if (els.healthBigScore) els.healthBigScore.textContent = "--%";
+  if (els.healthBarRight) els.healthBarRight.textContent = "--%";
+  if (els.healthDeltaPill) els.healthDeltaPill.textContent = `Target ${state.threshold}%`;
 
   els.compareAgreementBanner.className = "agreement-banner agree-neutral";
   els.compareAgreementIcon.innerHTML = "";
@@ -237,14 +383,18 @@ function resetResultPanel(title = "MENUNGGU INPUT", subText = "") {
   els.cmpYoloPill.className = "cmp-pill pill-neutral";
   els.cmpYoloPill.textContent = "--";
 
-  els.baseVotesGrid.querySelectorAll("em").forEach((el) => {
-    el.className = "vote-label";
-    el.textContent = "Menunggu prediksi...";
+  els.baseVotesGrid.querySelectorAll(".tile-val").forEach((el) => {
+    el.textContent = "--%";
+  });
+  els.baseVotesGrid.querySelectorAll(".mini-ring-fg").forEach((el) => {
+    el.style.strokeDashoffset = MINI_RING_CIRCUMFERENCE;
+    el.setAttribute("class", "mini-ring-fg");
   });
   els.featNumObjects.textContent = "--";
   els.featLineAngle.textContent = "--";
   els.featBaseline.textContent = "--";
   els.featOverlap.textContent = "--";
+  renderSpectrumBars(null, "rapi");
 }
 
 function updatePreviewDisplay() {
@@ -323,17 +473,36 @@ function renderResults(data, sourceMode = state.inputMode) {
   if (!activeData) return;
 
   const isYolo = state.modelMode === "yolo";
-  els.resultHeaderLabel.textContent = isYolo
-    ? "HASIL PREDIKSI · YOLOv8n-cls"
-    : "HASIL PREDIKSI · ENSEMBLE (SOFT VOTING)";
+  els.resultHeaderLabel.textContent = isYolo ? "Verdict · YOLOv8n-cls" : "Verdict · Ensemble";
+  if (els.verdictModelTag) {
+    els.verdictModelTag.textContent = isYolo ? "YOLOv8n" : "Ensemble";
+  }
 
   els.latencyChip.innerHTML = `${isYolo ? SVG_ICONS.bolt : SVG_ICONS.clock}<span>${activeData.latency_ms} ms</span>`;
+  if (els.ctxLatencyValue) {
+    els.ctxLatencyValue.textContent = `${activeData.latency_ms} ms`;
+  }
+  if (isYolo && els.yoloLiveLatency) {
+    els.yoloLiveLatency.textContent = `~${activeData.latency_ms} ms`;
+  }
 
   const statusInfo = formatStatusLabel(activeData.prediction, activeData.confidence);
   els.statusBanner.className = `status-banner ${statusInfo.bannerClass}`;
   els.bannerIcon.innerHTML = statusInfo.icon;
   els.bannerLabel.textContent = statusInfo.title;
   els.bannerConfidence.textContent = `${activeData.confidence.toFixed(1)}%`;
+  updateVerdictRing(activeData.confidence, statusInfo.key);
+
+  if (els.healthBigScore && data.ensemble) {
+    const ensConf = data.ensemble.confidence ?? activeData.confidence;
+    const diff = ensConf - state.threshold;
+    els.healthBigScore.textContent = `${ensConf.toFixed(1)}%`;
+    if (els.healthBarRight) els.healthBarRight.textContent = `${ensConf.toFixed(1)}%`;
+    if (els.healthDeltaPill) {
+      els.healthDeltaPill.textContent = `${diff >= 0 ? "+" : ""}${diff.toFixed(1)} pts vs ambang`;
+    }
+  }
+  updateInsightCard(statusInfo, activeData, isYolo, data.ensemble);
 
   if (statusInfo.sub) {
     els.bannerSub.textContent = statusInfo.sub;
@@ -364,13 +533,19 @@ function renderEnsembleDetails(ens) {
     els.baseVotesGrid.innerHTML = ens.base_votes
       .map((vote, idx) => {
         const isRapi = vote.prediction === "rapi";
-        const cls = isRapi ? "text-rapi" : "text-berantakan";
-        const label = isRapi ? "Rapi" : "Berantakan";
+        const ringCls = isRapi ? "mini-ring-fg ring-green" : "mini-ring-fg ring-red";
+        const pct = Math.max(0, Math.min(100, Number(vote.confidence) || 0));
+        const offset = (MINI_RING_CIRCUMFERENCE * (1 - pct / 100)).toFixed(2);
         return `
-          <div class="mini-card">
-            <strong>${idx + 1}. ${vote.name}</strong>
-            <span>${vote.spec}</span>
-            <em class="vote-label ${cls}">Prediksi: ${label} (${vote.confidence.toFixed(1)}%)</em>
+          <div class="mini-ring-tile" title="${escapeHtml(vote.spec || "")}">
+            <div>
+              <span class="tile-label">${idx + 1}. ${escapeHtml(vote.name)}</span>
+              <strong class="tile-val mono">${pct.toFixed(1)}%</strong>
+            </div>
+            <svg class="mini-ring-svg" viewBox="0 0 40 40" aria-hidden="true">
+              <circle class="mini-ring-bg" cx="20" cy="20" r="15"></circle>
+              <circle class="${ringCls}" cx="20" cy="20" r="15" stroke-dasharray="${MINI_RING_CIRCUMFERENCE}" stroke-dashoffset="${offset}"></circle>
+            </svg>
           </div>
         `;
       })
@@ -379,10 +554,11 @@ function renderEnsembleDetails(ens) {
 
   if (ens.key_features) {
     const f = ens.key_features;
-    els.featNumObjects.textContent = `${f.num_objects} Objek`;
+    els.featNumObjects.textContent = `${f.num_objects}`;
     els.featLineAngle.textContent = `${f.line_angle_std}°`;
     els.featBaseline.textContent = `${f.baseline_std} px`;
     els.featOverlap.textContent = `${f.overlap_ratio}`;
+    renderSpectrumBars(f, ens.prediction);
   }
 }
 
@@ -424,6 +600,17 @@ function renderComparisonCard(data) {
   const action = resolveActionSummary(data);
   els.compareActionBanner.className = `compare-action-banner action-${action.key}`;
   els.compareActionBanner.textContent = `${action.title} — ${action.sub}`;
+
+  if (els.ctxLatencyValue) {
+    els.ctxLatencyValue.textContent = `YOLO ${yolo.latency_ms} ms · ENS ${ens.latency_ms} ms`;
+  }
+  if (els.healthBigScore) {
+    els.healthBigScore.textContent = `${ens.confidence.toFixed(1)}%`;
+  }
+  if (els.healthBarRight) {
+    els.healthBarRight.textContent = `${ens.confidence.toFixed(1)}%`;
+  }
+  updateInsightCard(yoloState, yolo, true, ens);
 }
 
 function resolveActionSummary(data) {
@@ -507,13 +694,20 @@ async function loadQuickSamples() {
 
   els.samplesGrid.innerHTML = samples
     .map((s, idx) => {
-      const cls = s.expected === "rapi" ? "sample-rapi" : "sample-berantakan";
+      const isRapi = s.expected === "rapi";
+      const cls = isRapi ? "sample-rapi" : "sample-berantakan";
+      const rowTone = isRapi ? "is-rapi" : "is-messy";
+      const badgeTxt = isRapi ? "RAPI" : "ACAK";
+      const barPct = isRapi ? 92 : 89;
       return `
-        <button type="button" class="sample-card ${idx === 0 ? "active" : ""}" data-sample-id="${s.id}" data-url="${s.url}" data-filename="${s.filename}">
-          <img class="sample-thumb" src="${s.url}" alt="${s.label}">
-          <span class="sample-label ${cls}">
-            <span class="sample-dot"></span>
-            <span>${s.label}</span>
+        <button type="button" class="sample-card ${rowTone} ${idx === 0 ? "active" : ""}" data-sample-id="${s.id}" data-url="${s.url}" data-filename="${s.filename}">
+          <span class="sample-left">
+            <img class="sample-thumb" src="${s.url}" alt="${s.label}">
+            <span class="sample-title">${s.label} · ${s.filename}</span>
+          </span>
+          <span class="sample-right">
+            <span class="sample-mini-bar" aria-hidden="true"><span class="sample-mini-fill" style="width:${barPct}%"></span></span>
+            <span class="sample-label ${cls}">${badgeTxt}</span>
           </span>
         </button>
       `;
@@ -747,8 +941,7 @@ async function startCamera() {
     els.btnToggleCamera.className = "btn-danger";
     els.btnToggleCamera.innerHTML = `${SVG_ICONS.stop}<span>Hentikan Kamera</span>`;
 
-    els.systemStatusPill.className = "status-pill status-live";
-    els.systemStatusText.textContent = state.cameraBackend ? "Kamera USB Aktif" : "Kamera Aktif";
+    setEngineStatus("live", state.cameraBackend ? "Kamera USB Aktif" : "Kamera Aktif");
 
     processCameraFrame();
   } catch (err) {
@@ -790,8 +983,7 @@ async function stopCamera() {
   els.btnToggleCamera.className = "btn-primary";
   els.btnToggleCamera.innerHTML = `${SVG_ICONS.play}<span>Mulai Kamera</span>`;
 
-  els.systemStatusPill.className = "status-pill status-ready";
-  els.systemStatusText.textContent = "Model Siap";
+  setEngineStatus("ready", "Model Siap");
 
   if (state.inputMode === "camera") {
     resetResultPanel("KAMERA BELUM AKTIF", "Tekan \"Mulai Kamera\" untuk memulai deteksi real-time.");
@@ -1195,8 +1387,7 @@ function startEsp32Watch() {
   els.btnEsp32Watch.className = "btn-danger";
   els.btnEsp32Watch.innerHTML = `${SVG_ICONS.stop}<span>Hentikan Pantau</span>`;
   els.btnEsp32Capture.disabled = true;
-  els.systemStatusPill.className = "status-pill status-live";
-  els.systemStatusText.textContent = "ESP32 Auto-Pantau Aktif";
+  setEngineStatus("live", "ESP32 Auto-Pantau Aktif");
 
   setEsp32WatchBanner(
     "standby",
@@ -1225,8 +1416,7 @@ function stopEsp32Watch() {
   els.btnEsp32Watch.className = "btn-primary";
   els.btnEsp32Watch.innerHTML = `${SVG_ICONS.play}<span>Mulai Pantau Otomatis</span>`;
   els.btnEsp32Capture.disabled = false;
-  els.systemStatusPill.className = "status-pill status-ready";
-  els.systemStatusText.textContent = "Model Siap";
+  setEngineStatus("ready", "Model Siap");
 
   if (state.esp32LastAction && state.esp32Response) {
     updateEsp32ActionBanner(state.esp32Response);
@@ -1586,6 +1776,9 @@ els.intervalBtns.forEach((btn) => {
 els.thresholdSlider.addEventListener("input", () => {
   state.threshold = Number(els.thresholdSlider.value);
   els.thresholdValue.textContent = `${state.threshold}%`;
+  if (els.yoloThresholdMirror) {
+    els.yoloThresholdMirror.textContent = `${state.threshold}%`;
+  }
   if (state.inputMode === "upload" && state.uploadResponse) {
     renderResults(state.uploadResponse, "upload");
   } else if (state.inputMode === "camera" && state.cameraActive && state.cameraResponse) {
@@ -1613,21 +1806,42 @@ els.btnEsp32Watch.addEventListener("click", () => {
 els.btnEsp32Capture.addEventListener("click", captureAndPredictEsp32);
 els.btnEsp32Led.addEventListener("click", toggleEsp32Led);
 
-els.btnInfoModel.addEventListener("click", () => {
+function openBenchmarkDrawer() {
   els.modelInfoModal.classList.remove("hidden");
-});
+}
 
-els.btnCloseModal.addEventListener("click", () => {
+function closeBenchmarkDrawer() {
   els.modelInfoModal.classList.add("hidden");
-});
+}
+
+els.btnInfoModel.addEventListener("click", openBenchmarkDrawer);
+if (els.btnBenchCircle) els.btnBenchCircle.addEventListener("click", openBenchmarkDrawer);
+if (els.navBenchmarkBtn) els.navBenchmarkBtn.addEventListener("click", openBenchmarkDrawer);
+if (els.btnOpenBenchInline) els.btnOpenBenchInline.addEventListener("click", openBenchmarkDrawer);
+if (els.navCompareBtn) {
+  els.navCompareBtn.addEventListener("click", () => {
+    const compareSwitch = Array.from(els.switchBtns).find((b) => b.dataset.model === "compare");
+    if (compareSwitch) compareSwitch.click();
+  });
+}
+
+els.btnCloseModal.addEventListener("click", closeBenchmarkDrawer);
 
 els.modelInfoModal.addEventListener("click", (e) => {
   if (e.target === els.modelInfoModal) {
-    els.modelInfoModal.classList.add("hidden");
+    closeBenchmarkDrawer();
+  }
+});
+
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && !els.modelInfoModal.classList.contains("hidden")) {
+    closeBenchmarkDrawer();
   }
 });
 
 // Init
 syncVisibility();
+renderSpectrumBars(null, "rapi");
+renderInsightSpark("ok", 90);
 loadQuickSamples();
 populateCameras();
